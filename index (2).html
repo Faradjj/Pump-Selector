@@ -1,0 +1,3136 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="theme-color" content="#1a73e8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pump Selector">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=5">
+<title>Pump–System Curve Matching — Selection Tool</title>
+<!-- Offline: system fonts + local PDF.js (no CDN) -->
+<script src="lib/pdf.min.js"></script>
+<style>
+  /* Material Symbols fallback via simple unicode / CSS if font missing */
+  .material-symbols-outlined{
+    font-family: "Material Symbols Outlined", "Segoe UI Symbol", "Noto Sans Symbols", sans-serif;
+    font-weight: normal; font-style: normal; font-size: 22px; line-height: 1;
+    display: inline-block; letter-spacing: normal; text-transform: none;
+    white-space: nowrap; word-wrap: normal; direction: ltr;
+    -webkit-font-smoothing: antialiased;
+  }
+
+/* ═══ Mobile / Capacitor shell ═══ */
+html{ -webkit-text-size-adjust:100%; }
+body{ overscroll-behavior-y:contain; }
+@media (max-width:900px){
+  .wrap{ padding:12px 12px 96px; }
+  .grid-2{ grid-template-columns:1fr !important; }
+  .row{ grid-template-columns:1fr 1fr; }
+  .row.r3,.row.r4{ grid-template-columns:1fr 1fr; }
+  .action-bar{ flex-wrap:wrap; gap:8px; padding:10px 12px; }
+  .action-bar .btn{ flex:1 1 auto; min-height:44px; }
+  .card h2{ font-size:16px; padding:12px 14px; }
+  .card .body{ padding:12px 14px; }
+  table.spec th{ width:42%; font-size:12px; }
+  .tbl-scroll{ margin:0 -4px; }
+  .tbl-scroll table{ font-size:12px; }
+  #mainChart,#npshChart{ width:100% !important; max-height:280px; }
+  .f input,.f select{ min-height:44px; font-size:16px; } /* prevent iOS zoom */
+  #fitGuideSvg{ min-height:120px; }
+  div[style*="grid-template-columns:minmax(140px"]{ grid-template-columns:1fr !important; }
+}
+@media (max-width:520px){
+  .row{ grid-template-columns:1fr; }
+  .brand-title{ font-size:16px; }
+  .hero-sub{ font-size:12px; }
+}
+/* Safe areas for notched phones */
+@supports (padding: max(0px)){
+  body{ padding-left:max(0px,env(safe-area-inset-left)); padding-right:max(0px,env(safe-area-inset-right)); }
+  .action-bar{ padding-bottom:max(10px,env(safe-area-inset-bottom)); }
+}
+
+/* ═══ Capacitor / phone layout ═══ */
+html, body { height: 100%; }
+body {
+  max-width: 100vw;
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  background: var(--bg, #f8f9fa);
+}
+.action-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 50;
+  background: rgba(255,255,255,.96);
+  backdrop-filter: blur(8px);
+  border-top: 1px solid var(--hair, #e0e0e0);
+  box-shadow: 0 -2px 8px rgba(0,0,0,.06);
+}
+@media (max-width: 900px) {
+  .wrap { padding-bottom: 120px !important; }
+  .grid-2 { grid-template-columns: 1fr !important; gap: 12px !important; }
+  .action-bar .btn { min-height: 48px; font-size: 15px; }
+  .card { margin-bottom: 10px; }
+  table { font-size: 12px; }
+  input, select, button { font-size: 16px !important; } /* no focus zoom on iOS */
+  #mainChart, #npshChart { width: 100% !important; height: auto !important; max-height: 260px; }
+  .tbl-scroll { -webkit-overflow-scrolling: touch; }
+}
+/* Collapsible-friendly section spacing */
+section.card h2 { cursor: default; user-select: none; }
+</style>
+<style>
+:root{
+  /* Material Design 3 / Google Design System */
+  --md-sys-color-primary: #1a73e8;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #d3e3fd;
+  --md-sys-color-on-primary-container: #041e49;
+  --md-sys-color-secondary: #5f6368;
+  --md-sys-color-surface: #ffffff;
+  --md-sys-color-surface-dim: #f8f9fa;
+  --md-sys-color-surface-container-low: #f1f3f4;
+  --md-sys-color-surface-container: #e8eaed;
+  --md-sys-color-on-surface: #202124;
+  --md-sys-color-on-surface-variant: #5f6368;
+  --md-sys-color-outline: #dadce0;
+  --md-sys-color-error: #d93025;
+
+  /* Legacy tokens mapped for full compatibility */
+  --ground: #f8f9fa;
+  --panel: #ffffff;
+  --panel-2: #f1f3f4;
+  --panel-3: #e8eaed;
+  --ink: #202124;
+  --ink-2: #3c4043;
+  --muted: #5f6368;
+  --muted-2: #80868b;
+  --hair: rgba(60,64,67,.12);
+  --hair-soft: rgba(60,64,67,.08);
+
+  /* Chart data colors (kept readable) */
+  --pump: #1a73e8;
+  --sys: #d93025;
+  --eff: #188038;
+  --npsh: #7c4dff;
+  --duty: #f9ab00;
+  --ok: #188038;
+  --warn: #f9ab00;
+  --bad: #d93025;
+
+  --brand: #1a73e8;
+  --brand-hi: #1765cc;
+
+  /* Shape – Material 3 */
+  --r: 16px;
+  --r-s: 12px;
+  --r-pill: 980px;
+  --r-btn: 20px;
+
+  /* Elevation */
+  --sh-1: 0 1px 2px 0 rgba(60,64,67,.3), 0 1px 3px 1px rgba(60,64,67,.15);
+  --sh-2: 0 1px 2px 0 rgba(60,64,67,.3), 0 2px 6px 2px rgba(60,64,67,.15);
+  --sh-3: 0 4px 8px 3px rgba(60,64,67,.15), 0 1px 3px 0 rgba(60,64,67,.3);
+
+  /* Motion – Google standard / emphasized */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --dur: .3s;
+  --dur-short: .2s;
+  --dur-med: .35s;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+html,body{margin:0;padding:0}
+body{
+  background:var(--ground);
+  color:var(--ink);
+  font-family:"Roboto","Noto Sans Arabic",system-ui,"Segoe UI",Tahoma,sans-serif;
+  font-size:14px;line-height:1.6;font-weight:400;
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
+  letter-spacing:.01em;
+}
+::selection{background:rgba(26,115,232,.18)}
+.num,input[type=number],td.n,.mono{
+  font-family:"Roboto Mono","Noto Sans Arabic",monospace;
+  font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:plaintext;letter-spacing:0;
+}
+.wrap{max-width:1560px;margin:0 auto;padding:0 24px 48px}
+@media(max-width:640px){.wrap{padding:0 16px 32px}}
+
+[data-rv]{opacity:0;transform:translateY(16px)}
+[data-rv].in{opacity:1;transform:none;transition:opacity var(--dur-med) var(--ease),transform var(--dur-med) var(--ease)}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  [data-rv],[data-rv].in{opacity:1!important;transform:none!important;transition:none!important}
+  *{animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
+
+/* Hero – Google product blue */
+header.top{
+  position:relative;isolation:isolate;
+  margin:0 -24px 0;padding:72px 24px 56px;
+  background:linear-gradient(180deg,#0b57d0 0%,#1a73e8 50%,#4285f4 100%);
+  color:#fff;overflow:hidden;text-align:center;
+}
+@media(max-width:640px){header.top{margin:0 -16px;padding:56px 16px 48px}}
+header.top::after{
+  content:"";position:absolute;inset:auto 0 0;height:1px;
+  background:rgba(255,255,255,.2);
+}
+.hero-inner{max-width:920px;margin:0 auto;position:relative;z-index:1}
+header.top h1{
+  margin:0;font-weight:500;
+  font-size:clamp(28px,4.8vw,48px);line-height:1.15;letter-spacing:-.02em;
+  color:#fff;animation:rise .7s var(--ease) both;
+}
+header.top .sub{
+  margin:16px auto 0;max-width:680px;
+  font-size:clamp(14px,1.4vw,16px);font-weight:400;line-height:1.6;
+  color:rgba(255,255,255,.9);letter-spacing:0;
+  animation:rise .7s var(--ease) .08s both;
+}
+@keyframes rise{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
+
+/* Sticky bar */
+.actionbar{
+  position:sticky;top:0;z-index:60;
+  margin:0 -24px 28px;padding:10px 24px;
+  background:rgba(248,249,250,.88);
+  -webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);
+  border-bottom:1px solid transparent;
+  transition:border-color var(--dur) var(--ease),box-shadow var(--dur) var(--ease);
+}
+.actionbar.stuck{border-bottom-color:var(--hair);box-shadow:0 1px 2px rgba(60,64,67,.12)}
+@media(max-width:640px){.actionbar{margin:0 -16px 20px;padding:8px 12px}}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:1560px;margin:0 auto}
+
+/* Buttons – Material 3 */
+.btn{
+  font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;letter-spacing:.01em;
+  background:transparent;color:var(--brand);border:none;
+  border-radius:var(--r-btn);padding:10px 20px;
+  transition:background var(--dur-short) var(--ease),box-shadow var(--dur-short) var(--ease),color var(--dur-short) var(--ease),transform var(--dur-short) var(--ease);
+}
+.btn:hover{background:rgba(26,115,232,.08)}
+.btn:active{transform:scale(.97);background:rgba(26,115,232,.12)}
+.btn:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.btn.primary{background:var(--brand);color:#fff}
+.btn.primary:hover{background:var(--brand-hi);box-shadow:var(--sh-1)}
+.btn.primary:active{box-shadow:none}
+.btn.light{
+  background:var(--panel);color:var(--ink);
+  border:1px solid var(--hair);
+}
+.btn.light:hover{background:var(--panel-2);border-color:rgba(60,64,67,.22);box-shadow:var(--sh-1)}
+.btn.sm{padding:6px 14px;font-size:13px;border-radius:16px}
+
+/* Grid & cards */
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.06fr);gap:20px;align-items:start}
+@media(max-width:1080px){.grid{grid-template-columns:1fr;gap:16px}}
+
+.card{
+  background:var(--panel);border:1px solid var(--hair);border-radius:var(--r);
+  margin-bottom:16px;box-shadow:none;overflow:hidden;
+  transition:box-shadow var(--dur) var(--ease),border-color var(--dur) var(--ease);
+}
+.card:hover{box-shadow:var(--sh-1);border-color:transparent}
+.card > h2{
+  margin:0;padding:18px 20px 12px;background:transparent;border:none;
+  display:flex;align-items:baseline;gap:10px;
+  font-size:16px;font-weight:500;letter-spacing:0;line-height:1.4;color:var(--ink);
+}
+.card > h2 .tag{
+  font-family:"Roboto Mono",monospace;font-size:11px;font-weight:500;
+  color:var(--brand);background:var(--md-sys-color-primary-container);
+  border:none;padding:3px 8px;border-radius:8px;flex:none;letter-spacing:.04em;
+}
+.card .body{padding:4px 20px 20px}
+.card .body > .row:first-child{margin-top:4px}
+@media(max-width:640px){.card>h2{padding:16px 16px 10px;font-size:15px}.card .body{padding:2px 16px 16px}}
+
+/* Fields */
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:12px}
+.f{display:flex;flex-direction:column;gap:6px;min-width:0}
+.f label{font-size:12px;color:var(--muted);font-weight:400;letter-spacing:.01em}
+.f label b{color:var(--ink);font-weight:500}
+input,select,textarea{
+  font-family:inherit;font-size:14px;color:var(--ink);
+  background:var(--panel);border:1px solid var(--hair);border-radius:var(--r-s);
+  padding:10px 12px;width:100%;
+  transition:border-color var(--dur-short) var(--ease),box-shadow var(--dur-short) var(--ease);
+}
+select{-webkit-appearance:none;appearance:none;
+  background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+  background-position:left 14px top 52%,left 9px top 52%;background-size:5px 5px,5px 5px;background-repeat:no-repeat;padding-inline-start:28px}
+input:hover,select:hover{border-color:rgba(60,64,67,.3)}
+input:focus,select:focus,textarea:focus{
+  outline:none;border-color:var(--brand);box-shadow:0 0 0 1px var(--brand);background:var(--panel);
+}
+input[readonly]{background:var(--panel-2);color:var(--muted);border-color:var(--hair-soft)}
+input[type=checkbox]{width:auto;accent-color:var(--brand)}
+.hint{font-size:12px;color:var(--muted);line-height:1.55}
+
+/* Tables */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{
+  font-size:12px;font-weight:500;color:var(--muted);text-align:right;
+  padding:10px 8px;border-bottom:1px solid var(--hair);white-space:nowrap;
+  letter-spacing:.02em;position:sticky;top:0;background:var(--panel);z-index:2;
+}
+td{padding:6px 6px;border-bottom:1px solid var(--hair-soft);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+td input,td select{padding:7px 8px;font-size:13px}
+.tbl-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.del{
+  background:none;border:none;color:var(--muted-2);cursor:pointer;font-size:16px;line-height:1;
+  padding:4px 8px;border-radius:50%;
+  transition:background var(--dur-short) var(--ease),color var(--dur-short) var(--ease),transform var(--dur-short) var(--ease);
+}
+.del:hover{background:rgba(217,48,37,.1);color:var(--bad);transform:scale(1.08)}
+
+/* Verdict */
+.verdict{
+  display:flex;gap:24px;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  padding:28px 24px;border-radius:var(--r);border:none;
+  background:linear-gradient(145deg,#1a1a1c 0%,#202124 55%,#171a1f 100%);
+  color:#e8eaed;box-shadow:var(--sh-2);
+}
+.stamp{
+  border:2px solid currentColor;border-radius:12px;padding:12px 20px;
+  transform:rotate(-3deg);text-align:center;flex:none;
+  box-shadow:inset 0 0 0 1px currentColor;
+  transition:transform .4s var(--ease);
+}
+.verdict:hover .stamp{transform:rotate(-1deg) scale(1.02)}
+.stamp .big{font-size:24px;font-weight:500;letter-spacing:-.02em;display:block;line-height:1.2}
+.stamp .small{font-size:10px;font-family:"Roboto Mono",monospace;letter-spacing:.18em;opacity:.75}
+.st-ok{color:#81c995} .st-warn{color:#fdd663} .st-bad{color:#f28b82}
+.verdict .msg{font-size:14px;line-height:1.65;flex:1;min-width:220px;color:#bdc1c6}
+.verdict .msg h3{margin:0 0 6px;font-size:20px;font-weight:500;letter-spacing:-.02em;color:#fff;line-height:1.3}
+.verdict .msg span{color:#9aa0a6!important}
+.verdict .pill{border-color:transparent}
+
+/* KPIs */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:10px;background:transparent;border:none;padding:16px 20px 20px}
+.kpi{
+  background:var(--panel-2);padding:14px 14px 12px;border-radius:var(--r-s);
+  transition:background var(--dur) var(--ease),transform var(--dur) var(--ease),box-shadow var(--dur) var(--ease);
+}
+.kpi:hover{background:var(--panel-3);transform:translateY(-1px);box-shadow:var(--sh-1)}
+.kpi .k{font-size:11px;color:var(--muted);font-weight:400;display:block;margin-bottom:4px}
+.kpi .v{font-family:"Roboto Mono",monospace;font-size:24px;font-weight:500;letter-spacing:-.03em;line-height:1.15;display:block}
+.kpi .u{font-size:11px;color:var(--muted);font-weight:400;margin-inline-start:3px;font-family:"Noto Sans Arabic",sans-serif}
+
+/* Charts */
+canvas{display:block;width:100%;background:#fff;border-radius:var(--r-s);touch-action:none}
+#mainChart{height:380px}
+#npshChart{height:230px}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:var(--muted);padding:12px 2px 0}
+.legend i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-inline-end:6px;vertical-align:middle}
+.readout{
+  font-family:"Roboto Mono",monospace;font-size:12px;color:var(--muted);
+  padding:10px 12px;background:var(--panel-2);border:none;border-radius:var(--r-s);
+  margin-top:10px;min-height:32px;direction:ltr;text-align:left;line-height:1.55;
+}
+
+/* Checks */
+.chk{list-style:none;margin:0;padding:0}
+.chk li{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--hair-soft);font-size:13.5px;line-height:1.6}
+.chk li:last-child{border-bottom:none}
+.chk .ico{
+  flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;
+  font-size:11px;font-weight:700;color:#fff;margin-top:2px;
+}
+.i-ok{background:var(--ok)} .i-warn{background:var(--warn)} .i-bad{background:var(--bad)} .i-info{background:var(--muted-2)}
+.chk b{font-weight:500}
+
+/* Spec */
+.spec{width:100%;border-collapse:collapse;font-size:13.5px}
+.spec th{
+  width:44%;text-align:right;font-weight:400;color:var(--muted);
+  padding:10px 10px;border-bottom:1px solid var(--hair-soft);white-space:normal;
+  position:static;background:transparent;
+}
+.spec td{padding:10px 10px;border-bottom:1px solid var(--hair-soft);font-weight:500}
+.spec tr:last-child th,.spec tr:last-child td{border-bottom:none}
+.spec .hl th,.spec .hl td{background:var(--panel-2)}
+.spec .hl th:first-child{border-radius:0 var(--r-s) var(--r-s) 0}
+.spec .hl td:last-child{border-radius:var(--r-s) 0 0 var(--r-s)}
+
+/* Pills */
+.pill{
+  display:inline-block;font-size:11px;font-weight:500;padding:3px 10px;
+  border-radius:var(--r-pill);border:1px solid transparent;letter-spacing:.01em;
+}
+.p-ok{color:var(--ok);background:rgba(24,128,56,.1)}
+.p-warn{color:#b06000;background:rgba(249,171,0,.14)}
+.p-bad{color:var(--bad);background:rgba(217,48,37,.1)}
+
+.split{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:640px){.split{grid-template-columns:1fr}}
+.muted-box{
+  background:var(--panel-2);border:none;border-radius:var(--r-s);
+  padding:12px 14px;font-size:12.5px;color:var(--muted);line-height:1.7;
+}
+.mode-tabs{
+  display:flex;gap:4px;background:var(--panel-2);border:none;
+  border-radius:var(--r-pill);overflow:hidden;margin-bottom:14px;padding:4px;
+}
+.mode-tabs button{
+  flex:1;padding:8px 12px;background:transparent;border:none;border-radius:var(--r-pill);
+  font-family:inherit;font-size:13.5px;font-weight:500;cursor:pointer;color:var(--muted);
+  transition:background var(--dur-short) var(--ease),color var(--dur-short) var(--ease),box-shadow var(--dur-short) var(--ease);
+}
+.mode-tabs button:hover{color:var(--ink)}
+.mode-tabs button.on{background:var(--panel);color:var(--ink);font-weight:500;box-shadow:var(--sh-1)}
+.hidden{display:none !important}
+footer{
+  text-align:center;font-size:12px;color:var(--muted-2);
+  padding:40px 20px 16px;line-height:1.8;max-width:760px;margin:0 auto;
+}
+
+.src-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+.src-tabs button{
+  padding:8px 16px;background:var(--panel-2);border:1px solid transparent;border-radius:var(--r-pill);
+  font-family:inherit;font-size:13.5px;font-weight:500;cursor:pointer;color:var(--muted);
+  transition:background var(--dur-short) var(--ease),color var(--dur-short) var(--ease),transform var(--dur-short) var(--ease);
+}
+.src-tabs button:hover{background:var(--panel-3);color:var(--ink)}
+.src-tabs button:active{transform:scale(.97)}
+.src-tabs button.on{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:500}
+.pane{display:none}
+.pane.on{display:block;animation:fadeIn .3s var(--ease)}
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+.drop{
+  border:1.5px dashed var(--hair);border-radius:var(--r);padding:32px 20px;text-align:center;
+  background:var(--panel-2);cursor:pointer;
+  transition:border-color var(--dur) var(--ease),background var(--dur) var(--ease),transform var(--dur) var(--ease);
+}
+.drop:hover,.drop.hot{border-color:var(--brand);background:rgba(26,115,232,.06);transform:translateY(-1px)}
+.drop b{display:block;font-size:15px;margin-bottom:6px;font-weight:500}
+.drop span{font-size:12.5px;color:var(--muted)}
+
+.steps{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.step{
+  font-size:12px;padding:6px 12px;border-radius:var(--r-pill);border:1px solid var(--hair);
+  color:var(--muted);background:var(--panel);transition:all var(--dur-short) var(--ease);
+}
+.step.on{background:var(--duty);border-color:var(--duty);color:#3c2f00;font-weight:500;box-shadow:0 1px 3px rgba(249,171,0,.3)}
+.step.done{background:rgba(24,128,56,.1);border-color:transparent;color:var(--ok)}
+
+#digiWrap{border:1px solid var(--hair);border-radius:var(--r-s);overflow:auto;max-height:460px;background:#fff;position:relative}
+#digiCanvas{display:block;cursor:crosshair;width:auto;max-width:none;border-radius:0}
+.digi-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.picked{font-family:"Roboto Mono",monospace;font-size:12px;color:var(--muted);direction:ltr;text-align:left}
+
+.rawbox{
+  width:100%;height:170px;font-family:"Roboto Mono",monospace;font-size:11.5px;
+  direction:ltr;text-align:left;white-space:pre;overflow:auto;line-height:1.55;
+}
+.found{width:100%;border-collapse:collapse;font-size:13px;margin-top:12px}
+.found th{font-size:11.5px;color:var(--muted);text-align:right;padding:8px 6px;border-bottom:1px solid var(--hair)}
+.found td{padding:6px;border-bottom:1px solid var(--hair-soft)}
+.found .val{font-family:"Roboto Mono",monospace;font-weight:500}
+
+.lib-list{max-height:420px;overflow-y:auto;border:1px solid var(--hair-soft);border-radius:var(--r-s);background:var(--panel)}
+.lib-item{
+  display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-bottom:1px solid var(--hair-soft);
+  cursor:pointer;transition:background var(--dur-short) var(--ease),padding-inline-start var(--dur-short) var(--ease);
+}
+.lib-item:last-child{border-bottom:none}
+.lib-item:hover{background:var(--panel-2);padding-inline-start:18px}
+.lib-item.sel{background:rgba(26,115,232,.08);box-shadow:inset 3px 0 0 var(--brand)}
+.lib-item .n{font-weight:500;font-size:14px;letter-spacing:0}
+.lib-item .b{font-size:11px;color:var(--muted-2);font-family:"Roboto Mono",monospace;letter-spacing:.02em;margin-top:2px}
+.lib-item .d{font-size:12.5px;color:var(--muted);line-height:1.55;margin-top:4px}
+.lib-item .r{font-size:11.5px;color:var(--brand);font-family:"Roboto Mono",monospace;margin-top:4px}
+
+.warnbox{
+  background:rgba(249,171,0,.08);border:none;border-inline-start:3px solid var(--duty);
+  border-radius:var(--r-s);padding:12px 16px;font-size:12.5px;line-height:1.75;color:#5f4b00;
+}
+.linkgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:12px}
+.linkgrid a{
+  display:block;padding:12px 14px;border:1px solid var(--hair);border-radius:var(--r-s);
+  text-decoration:none;color:var(--ink);background:var(--panel);font-size:13.5px;font-weight:500;
+  transition:background var(--dur-short) var(--ease),transform var(--dur-short) var(--ease),box-shadow var(--dur-short) var(--ease),border-color var(--dur-short) var(--ease);
+}
+.linkgrid a:hover{background:var(--panel);border-color:transparent;transform:translateY(-2px);box-shadow:var(--sh-1)}
+.linkgrid a small{display:block;color:var(--muted);font-weight:400;font-size:11.5px;margin-top:4px}
+
+@media print{
+  body{background:#fff;font-size:11pt}
+  .no-print{display:none !important}
+  .grid{grid-template-columns:1fr;gap:0}
+  .card{break-inside:avoid;border-color:#CCC;box-shadow:none;margin-bottom:10px}
+  .verdict{background:#fff!important;color:#000!important;box-shadow:none;border:1px solid #CCC}
+  .verdict .msg,.verdict .msg h3,.verdict .msg span{color:#000!important}
+  .st-ok{color:#188038!important}.st-warn{color:#b06000!important}.st-bad{color:#d93025!important}
+  [data-rv]{opacity:1!important;transform:none!important}
+  .kpi{background:#f1f3f4!important}
+}
+</style>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+</head>
+<body>
+<div class="wrap">
+
+<header class="top no-print">
+  <div class="hero-inner">
+    <h1>Pump–System Curve Matching</h1>
+    <div class="sub">Build the system curve from pipes &amp; fittings · overlay the pump curve · find the duty point and full classification</div>
+  </div>
+</header>
+
+<div class="actionbar no-print" id="actionbar">
+  <div class="toolbar">
+    <button class="btn" id="btnDemo">Demo data</button>
+    <button class="btn" id="btnExport">Save case file</button>
+    <button class="btn" id="btnImportTrigger">Open case file</button>
+    <input type="file" id="fileIn" accept=".json" class="hidden">
+    <button class="btn" id="btnReset">Reset</button>
+    <button class="btn" id="btnPrint">Print report</button>
+    <button class="btn primary" id="btnCalc">Calculate &amp; match</button>
+  </div>
+</div>
+
+<div class="grid">
+
+<!-- Input column -->
+<div>
+
+<!-- Fluid -->
+<section class="card">
+  <h2><span class="tag">01</span> Fluid & operating conditions</h2>
+  <div class="body">
+    <div class="row">
+      <div class="f"><label>Fluid</label>
+        <select id="fluidPreset"></select></div>
+      <div class="f"><label>Density ρ <b>kg/m³</b></label><input type="number" id="rho" value="998.2" step="0.1"></div>
+      <div class="f"><label>Kinematic viscosity ν <b>cSt</b></label><input type="number" id="nu" value="1.004" step="0.001"></div>
+      <div class="f"><label>Vapour pressure Pv <b>bar abs</b></label><input type="number" id="pv" value="0.0234" step="0.0001"></div>
+      <div class="f"><label>Atmospheric pressure <b>bar abs</b></label><input type="number" id="patm" value="1.013" step="0.001"></div>
+      <div class="f"><label>Temperature <b>°C</b></label><input type="number" id="temp" value="20" step="1"></div>
+    </div>
+  </div>
+</section>
+
+<!-- Duty point  required -->
+<section class="card">
+  <h2><span class="tag">02</span> Required duty & static head</h2>
+  <div class="body">
+    <div class="row">
+      <div class="f"><label>Required flow Q <b>m³/h</b></label><input type="number" id="Qreq" value="120" step="0.1"></div>
+      <div class="f"><label>Suction liquid level <b>m</b></label><input type="number" id="zs" value="-2.5" step="0.1">
+        <span class="hint">Relative to pump shaft centreline · negative = lift suction</span></div>
+      <div class="f"><label>Discharge liquid level <b>m</b></label><input type="number" id="zd" value="28" step="0.1"></div>
+      <div class="f"><label>Suction tank pressure <b>bar g</b></label><input type="number" id="ps" value="0" step="0.01"></div>
+      <div class="f"><label>Discharge tank pressure <b>bar g</b></label><input type="number" id="pd" value="2" step="0.01"></div>
+      <div class="f"><label>Required outlet pressure <b>bar g</b> (optional)</label><input type="number" id="pReqOut" value="" step="0.01">
+        <span class="hint">If set, compared against pump discharge pressure</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- Pipes -->
+<section class="card">
+  <h2><span class="tag">03</span> Pipe runs</h2>
+  <div class="body">
+    <div class="tbl-scroll">
+      <table id="pipeTbl">
+        <thead><tr>
+          <th>Side</th><th>Description</th><th>Length m</th><th>ID mm</th><th>Orientation</th><th>Angle °</th><th>Δz m</th><th>Material</th><th>ε mm</th><th></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <button class="btn light sm" id="addPipe" style="margin-top:10px">+ Add pipe run</button>
+    <p class="hint" style="margin:8px 0 0">Select <b>material</b> (PVC · uPVC · CPVC · carbon steel · SS 304/316 …) so roughness ε updates and feeds friction losses & the system curve. See the materials guide below the fittings section.</p>
+  </div>
+</section>
+
+<!-- Fittings -->
+<section class="card">
+  <h2><span class="tag">04</span> Fittings (elbows · valves · connections)</h2>
+  <div class="body">
+    <div class="tbl-scroll">
+      <table id="fitTbl">
+        <thead><tr>
+          <th>On line</th><th>Type</th><th>Qty</th><th>K each</th><th>ΣK</th><th></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <button class="btn light sm" id="addFit" style="margin-top:10px">+ Add fitting</button>
+    <p class="hint" style="margin:8px 0 0">Default K values from standard tables — edit them if the valve datasheet gives a different value. See the <b>fitting definitions</b> guide below.</p>
+  </div>
+</section>
+
+<!-- Guide: fittings (compact dropdown) -->
+<section class="card" id="fitGuide">
+  <h2><span class="tag">Guide</span> Fitting definitions & K-factors</h2>
+  <div class="body">
+    <p class="hint" style="margin:0 0 12px">Each fitting has a resistance coefficient K converted to head loss by <span class="mono">h = K · v² / (2g)</span>. Standard values (Crane / engineering tables) assume a fully open valve or a clean fitting.</p>
+    <div class="row" style="grid-template-columns:minmax(200px,1fr) auto;align-items:end;gap:12px;margin-bottom:12px">
+      <div class="f">
+        <label>Select fitting</label>
+        <select id="fitGuideSel"></select>
+      </div>
+      <div class="f" style="min-width:100px">
+        <label>K</label>
+        <div id="fitGuideK" class="mono" style="font-size:22px;font-weight:500;color:var(--brand);padding:8px 0;letter-spacing:-.02em">—</div>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:minmax(140px,200px) 1fr;gap:14px;align-items:stretch">
+      <div id="fitGuideSvg" style="background:var(--panel);border:1px solid var(--hair);border-radius:var(--r-s);display:flex;align-items:center;justify-content:center;min-height:160px;padding:8px;box-shadow:var(--sh-1)"></div>
+      <div id="fitGuideBox" class="muted-box" style="min-height:140px;line-height:1.7;margin:0">Select a fitting to see its schematic and description.</div>
+    </div>
+  </div>
+</section>
+
+<!-- Guide: materials (compact dropdown) -->
+<section class="card" id="matGuide">
+  <h2><span class="tag">Guide</span> Pipe materials & roughness ε</h2>
+  <div class="body">
+    <p class="hint" style="margin:0 0 12px">Absolute roughness ε enters the Colebrook–White equation for friction factor f, and therefore friction losses, the system curve, and NPSHa. Choosing a material in the pipe table updates ε automatically; you can still override it.</p>
+    <div class="row" style="grid-template-columns:minmax(200px,1fr) auto auto;align-items:end;gap:12px;margin-bottom:12px">
+      <div class="f">
+        <label>Select material</label>
+        <select id="matGuideSel"></select>
+      </div>
+      <div class="f" style="min-width:90px">
+        <label>ε (mm)</label>
+        <div id="matGuideEps" class="mono" style="font-size:22px;font-weight:500;color:var(--brand);padding:8px 0;letter-spacing:-.02em">—</div>
+      </div>
+      <div class="f" style="min-width:90px">
+        <label>Group</label>
+        <div id="matGuideGrp" style="padding:10px 0"></div>
+      </div>
+    </div>
+    <div id="matGuideBox" class="muted-box" style="min-height:72px;line-height:1.7">Select a material to see notes and typical use.</div>
+    <p class="hint" style="margin:12px 0 0">Note: fitting K is usually independent of fitting material in the standard K-method; material mainly affects <b>pipe</b> roughness. If you have a valve K from the catalogue, enter it directly.</p>
+  </div>
+</section>
+
+<!-- NPSH -->
+<section class="card">
+  <h2><span class="tag">05</span> Net positive suction head NPSHa</h2>
+  <div class="body">
+    <div class="row">
+      <div class="f"><label>Source</label>
+        <select id="npshMode">
+          <option value="calc">Calculate from suction line data</option>
+          <option value="manual">Enter manually</option>
+        </select></div>
+      <div class="f"><label>NPSHa <b>m</b></label><input type="number" id="npshaManual" value="7.5" step="0.01" disabled></div>
+      <div class="f"><label>Required margin above NPSHr <b>m</b></label><input type="number" id="npshMargin" value="0.6" step="0.1"></div>
+    </div>
+  </div>
+</section>
+
+<!-- Pump -->
+<section class="card">
+  <h2><span class="tag">06</span> Pump data from datasheet</h2>
+  <div class="body">
+
+    <div class="src-tabs no-print" id="srcTabs">
+      <button data-pane="Manual" class="on">Manual entry</button>
+      <button data-pane="Pdf">Import from PDF</button>
+      <button data-pane="Lib">Model library</button>
+      <button data-pane="Web">Online search</button>
+    </div>
+
+    <!-- PDF import -->
+    <div id="panePdf" class="pane">
+      <div class="drop" id="pdfDrop">
+        <b>Drop datasheet here or click to browse</b>
+        <span>PDF or curve image (PNG / JPG)</span>
+      </div>
+      <input type="file" id="pdfFile" accept=".pdf,.png,.jpg,.jpeg" class="hidden">
+      <div id="pdfLoaded" class="hidden">
+        <div class="digi-bar">
+          <button class="btn light sm" id="pgPrev">◀ Prev</button>
+          <span class="picked" id="pgLabel">—</span>
+          <button class="btn light sm" id="pgNext">Next ▶</button>
+          <span style="flex:1"></span>
+          <button class="btn light sm" id="zOut">− Zoom out</button>
+          <button class="btn light sm" id="zIn">+ Zoom in</button>
+          <button class="btn light sm" id="btnExtract">Extract text data</button>
+        </div>
+
+        <div class="warnbox" style="margin-bottom:10px">
+          Text extraction works on text-based PDFs. For scanned images or to capture the curve itself, use <b>curve digitising</b> below: calibrate the axes with four clicks, then click the curve to convert pixels to real values.
+        </div>
+
+        <div id="digiWrap"><canvas id="digiCanvas"></canvas></div>
+
+        <div class="steps" id="digiSteps">
+          <span class="step" data-s="0">1 · First X point</span>
+          <span class="step" data-s="1">2 · Second X point</span>
+          <span class="step" data-s="2">3 · First Y point</span>
+          <span class="step" data-s="3">4 · Second Y point</span>
+          <span class="step" data-s="4">5 · Click the curve</span>
+        </div>
+
+        <div class="row">
+          <div class="f"><label>First X value <b>m³/h</b></label><input type="number" id="calX1" value="0" step="0.1"></div>
+          <div class="f"><label>Second X value <b>m³/h</b></label><input type="number" id="calX2" value="100" step="0.1"></div>
+          <div class="f"><label>First Y value</label><input type="number" id="calY1" value="0" step="0.1"></div>
+          <div class="f"><label>Second Y value</label><input type="number" id="calY2" value="50" step="0.1"></div>
+          <div class="f"><label>Curve being digitised</label>
+            <select id="digiTarget">
+              <option value="h">Head H — m</option>
+              <option value="e">Efficiency η — %</option>
+              <option value="np">NPSHr — m</option>
+            </select></div>
+        </div>
+
+        <div class="digi-bar">
+          <button class="btn primary sm" id="digiStart">Start calibration</button>
+          <button class="btn light sm" id="digiUndo">Undo last point</button>
+          <button class="btn light sm" id="digiClear">Clear all</button>
+          <button class="btn light sm" id="digiApply">Send points to table</button>
+        </div>
+        <div class="picked" id="digiOut">No points yet.</div>
+
+        <div style="border:1px solid var(--hair);border-radius:var(--r);padding:12px;margin-top:12px">
+          <p class="hint" style="margin:0 0 8px"><b>Accuracy check</b> — Most printed curves mark a known duty (circle or marker with Q and H). Enter it here; the tool compares your digitised reading and reports the error.</p>
+          <div class="row">
+            <div class="f"><label>Reference Q <b>m³/h</b></label><input type="number" id="vQ" step="0.001"></div>
+            <div class="f"><label>Reference H <b>m</b></label><input type="number" id="vH" step="0.001"></div>
+            <div class="f"><label>Tolerance <b>%</b></label><input type="number" id="vTol" value="1" step="0.1"></div>
+          </div>
+          <div class="digi-bar">
+            <button class="btn light sm" id="btnVerify">Verify accuracy</button>
+            <button class="btn light sm" id="btnSaveCurve">Save verified curve</button>
+            <button class="btn light sm" id="btnLoadCurve">Open verified curve</button>
+            <input type="file" id="curveFile" accept=".json" class="hidden">
+          </div>
+          <div id="vOut" class="readout" style="margin-top:0">No verification yet.</div>
+        </div>
+
+        <div id="extractBox" class="hidden" style="margin-top:14px">
+          <p class="hint" style="margin:0 0 4px"><b>Values found</b> — Review and accept only correct values — PDF text extraction can pick numbers from the wrong place.</p>
+          <table class="found" id="foundTbl"></table>
+          <p class="hint" style="margin:12px 0 4px"><b>Raw extracted text</b> — You can copy this text for review and fill the table manually if needed.</p>
+          <textarea class="rawbox" id="rawText" readonly></textarea>
+          <button class="btn light sm" id="copyRaw" style="margin-top:6px">Copy text</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Library -->
+    <div id="paneLib" class="pane">
+      <div class="warnbox" style="margin-bottom:10px">
+Each model is tagged by data source:
+        <span class="pill p-ok">From catalogue</span> size, trim and efficiency taken from the official manufacturer catalogue ·
+        <span class="pill p-warn">Standard</span> size from standard EN 733 / ISO 2858 / ASME B73.1 and performance estimated ·
+        <span class="pill">Derived</span> size based on the manufacturer's naming system; performance estimated.
+        Figures from hydraulic affinity laws — for screening only; get the official curve before purchase.
+      </div>
+      <div class="row" style="margin-bottom:10px">
+        <div class="f"><label>Manufacturer</label><select id="libBrand"></select></div>
+        <div class="f"><label>Series</label><select id="libSeries"></select></div>
+        <div class="f"><label>Search models</label><input type="text" id="libSearch" placeholder="e.g. 65-200"></div>
+        <div class="f"><label>&nbsp;</label>
+          <label class="hint" style="display:flex;gap:6px;align-items:center;padding-top:6px">
+            <input type="checkbox" id="libDuty" style="width:auto"> Filter by required duty point</label></div>
+      </div>
+      <div class="digi-bar" style="margin-top:0">
+        <button class="btn primary sm" id="btnSuggest">Suggest closest models from all manufacturers</button>
+        <span class="picked" id="libCount"></span>
+      </div>
+      <div class="lib-list" id="libList"></div>
+      <div id="libDetail"></div>
+      <div id="libGen" class="hidden"></div>
+    </div>
+
+    <!-- Online search -->
+    <div id="paneWeb" class="pane">
+      <p class="hint" style="margin:0 0 8px">Enter the model under Model / brand below; these buttons open search in a new tab. This file runs locally and cannot scrape the web — it only opens the official source.</p>
+      <div class="row" style="margin-bottom:10px">
+        <div class="f"><label>model Pump model</label><input type="text" id="wsModel" placeholder="e.g. KSB Etanorm 080-065-200"></div>
+      </div>
+      <div class="digi-bar">
+        <button class="btn light sm" id="wsDatasheet">Search datasheet PDF</button>
+        <button class="btn light sm" id="wsCurve">Search performance curve</button>
+        <button class="btn light sm" id="wsGeneral">General model search</button>
+      </div>
+      <p class="hint" style="margin:12px 0 0"><b>Official selection tools</b> — These give the certified curve and performance sheet:</p>
+      <div class="linkgrid" id="brandLinks"></div>
+    </div>
+
+    <!-- Manual entry -->
+    <div id="paneManual" class="pane on">
+    <div class="mode-tabs no-print" id="pumpMode">
+      <button data-mode="dyn" class="on">Dynamic (centrifugal)</button>
+      <button data-mode="pd">Positive displacement</button>
+    </div>
+
+    <div class="row">
+      <div class="f"><label>Model / brand</label><input type="text" id="pModel" value=""></div>
+      <div class="f"><label>Speed <b>rpm</b></label><input type="number" id="rpm" value="2950" step="10"></div>
+      <div class="f"><label>Number of stages</label><input type="number" id="stages" value="1" step="1" min="1"></div>
+      <div class="f"><label>Suction type</label>
+        <select id="suctionType"><option value="1">Single suction</option><option value="2">Double suction</option></select></div>
+      <div class="f"><label>Mounting</label>
+        <select id="orient"><option value="h">Horizontal</option><option value="v">Vertical</option></select></div>
+      <div class="f"><label>Impeller diameter <b>mm</b></label><input type="number" id="impD" value="235" step="1"></div>
+      <div class="f"><label>Motor efficiency <b>%</b></label><input type="number" id="motEff" value="93" step="0.5"></div>
+      <div class="f"><label>Motor margin standard</label>
+        <select id="motStd"><option value="api">API 610</option><option value="iso">ISO 5199</option></select></div>
+      <div class="f"><label>Pump bearing (datasheet)</label><input type="text" id="pBearing" placeholder="e.g. 6309 / 7310 BECBM"></div>
+      <div class="f"><label>Motor bearing (datasheet)</label><input type="text" id="mBearing" placeholder="e.g. 6312 C3"></div>
+    </div>
+
+    <!-- Pump curve -->
+    <div id="dynBlock">
+      <p class="hint" style="margin:14px 0 6px"><b>Pump curve points</b> — from the datasheet (at least 4 points preferred, shut-off to run-out).</p>
+      <div class="tbl-scroll">
+        <table id="curveTbl">
+          <thead><tr><th>Q m³/h</th><th>H m</th><th>η %</th><th>NPSHr m</th><th>P kW (optional)</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap">
+        <button class="btn light sm" id="addCurve">+ Point</button>
+        <label class="hint" style="display:flex;gap:6px;align-items:center">Polynomial degree for head
+          <select id="degH" style="width:auto"><option>2</option><option selected>3</option><option>4</option></select></label>
+      </div>
+    </div>
+
+    <!-- Positive displacement -->
+    <div id="pdBlock" class="hidden">
+      <div class="row" style="margin-top:12px">
+        <div class="f"><label>Theoretical displacement <b>L/rev</b></label><input type="number" id="pdDisp" value="0.68" step="0.001"></div>
+        <div class="f"><label>Volumetric efficiency <b>%</b></label><input type="number" id="pdVol" value="92" step="0.5"></div>
+        <div class="f"><label>Overall efficiency <b>%</b></label><input type="number" id="pdEff" value="78" step="0.5"></div>
+        <div class="f"><label>Max design pressure <b>bar g</b></label><input type="number" id="pdPmax" value="16" step="0.5"></div>
+        <div class="f"><label>Subtype</label>
+          <select id="pdType">
+            <option value="gear">Gear</option><option value="screw">Screw</option>
+            <option value="lobe">Lobe</option><option value="vane">Vane</option>
+            <option value="pc">Progressive cavity</option><option value="peri">Peristaltic</option>
+            <option value="piston">Piston</option><option value="plunger">Plunger</option>
+            <option value="diaph">Diaphragm</option>
+          </select></div>
+        <div class="f"><label>NPSHr <b>m</b></label><input type="number" id="pdNpshr" value="3" step="0.1"></div>
+      </div>
+      <p class="hint" style="margin-top:10px">Positive-displacement flow is nearly independent of pressure; duty is set by theoretical displacement minus slip, while the system imposes the pressure.</p>
+    </div>
+    </div><!-- /paneManual -->
+  </div>
+</section>
+
+</div><!-- /input -->
+
+<!-- Results column -->
+<div id="resultsCol">
+
+<section class="card">
+  <h2><span class="tag">R1</span> Final verdict</h2>
+  <div class="body" style="padding:0">
+    <div class="verdict" id="verdict" style="border:none;border-radius:0">
+      <div class="stamp st-warn"><span class="big">Awaiting data</span><span class="small">PENDING</span></div>
+      <div class="msg"><h3>Enter data and click “Calculate &amp; match”</h3>
+      <span class="hint">Or click “Demo data” to see a full working example first.</span></div>
+    </div>
+    <div class="kpis" id="kpis"></div>
+  </div>
+</section>
+
+<section class="card">
+  <h2><span class="tag">R2</span> Curves & duty point</h2>
+  <div class="body">
+    <canvas id="mainChart" height="380"></canvas>
+    <div class="legend">
+      <span><i style="background:var(--pump)"></i>Pump curve H–Q</span>
+      <span><i style="background:var(--sys)"></i>System curve</span>
+      <span><i style="background:var(--eff)"></i>Efficiency η</span>
+      <span><i style="background:var(--duty)"></i>Duty point</span>
+      <span><i style="background:#9FB4C2"></i>Preferred operating region 70–120% of BEP</span>
+    </div>
+    <div class="readout" id="readout">Hover the chart to read values at any flow</div>
+  </div>
+</section>
+
+<section class="card">
+  <h2><span class="tag">R3</span> NPSH curve</h2>
+  <div class="body">
+    <canvas id="npshChart" height="230"></canvas>
+    <div class="legend">
+      <span><i style="background:var(--npsh)"></i>Pump NPSHr</span>
+      <span><i style="background:#0E7C7B"></i>Available NPSHa</span>
+      <span><i style="background:var(--duty)"></i>Duty point</span>
+    </div>
+  </div>
+</section>
+
+<section class="card">
+  <h2><span class="tag">R4</span> Matching checks</h2>
+  <div class="body"><ul class="chk" id="checks"><li><span class="ico i-info">i</span><span>No calculations yet.</span></li></ul></div>
+</section>
+
+<section class="card">
+  <h2><span class="tag">R5</span> Full pump data</h2>
+  <div class="body">
+    <div class="split">
+      <div><table class="spec" id="specA"></table></div>
+      <div><table class="spec" id="specB"></table></div>
+    </div>
+  </div>
+</section>
+
+<section class="card">
+  <h2><span class="tag">R6</span> Pump classification & bearings</h2>
+  <div class="body" id="classBox"></div>
+</section>
+
+<section class="card">
+  <h2><span class="tag">R7</span> Line losses at duty point</h2>
+  <div class="body tbl-scroll"><table id="lossTbl"></table></div>
+</section>
+
+<section class="card no-print">
+  <h2><span class="tag">R8</span> Curve data table</h2>
+  <div class="body tbl-scroll" style="max-height:320px;overflow-y:auto"><table id="dataTbl"></table></div>
+</section>
+
+</div><!-- /results -->
+</div><!-- /grid -->
+
+<footer>
+  Calculations use the Darcy–Weisbach equation with Colebrook–White friction factors, and fitting losses via resistance coefficient K.<br>
+  Results are for preliminary design and comparison — verify against manufacturer curves and performance tests before purchase or installation.
+</footer>
+</div>
+
+<script>
+"use strict";
+/* ==== MATH-CORE-START ==== */
+const G = 9.80665;
+
+/** Friction factor — laminar / transitional / Colebrook–White */
+function frictionFactor(Re, relRough){
+  if (!isFinite(Re) || Re <= 0) return 0;
+  if (Re < 2000) return 64/Re;
+  const colebrook = (R)=>{
+    let x = -2*Math.log10(relRough/3.7 + 5.74/Math.pow(R,0.9)); // Swamee–Jain seed
+    for (let i=0;i<60;i++){
+      const inner = relRough/3.7 + 2.51*x/R;
+      if (inner <= 0) break;
+      const F  = x + 2*Math.log10(inner);
+      const dF = 1 + 2*(2.51/R)/(Math.LN10*inner);
+      const xn = x - F/dF;
+      if (!isFinite(xn)) break;
+      if (Math.abs(xn-x) < 1e-12){ x = xn; break; }
+      x = xn;
+    }
+    return 1/(x*x);
+  };
+  if (Re < 4000){                       // Transitional: linear blend
+    const fL = 64/2000, fT = colebrook(4000);
+    const t = (Re-2000)/2000;
+    return fL + t*(fT-fL);
+  }
+  return colebrook(Re);
+}
+
+/** Least-squares polynomial fit — returns coefficients [a0..an] */
+function polyfit(xs, ys, deg){
+  const n = xs.length;
+  deg = Math.max(1, Math.min(deg, n-1));
+  const m = deg+1;
+  const A = Array.from({length:m},()=>new Array(m+1).fill(0));
+  const pw = (x,p)=>Math.pow(x,p);
+  for (let i=0;i<m;i++){
+    for (let j=0;j<m;j++){
+      let s=0; for (let k=0;k<n;k++) s += pw(xs[k], i+j);
+      A[i][j]=s;
+    }
+    let s=0; for (let k=0;k<n;k++) s += ys[k]*pw(xs[k], i);
+    A[i][m]=s;
+  }
+  // Gaussian elimination with partial pivoting
+  for (let c=0;c<m;c++){
+    let piv=c;
+    for (let r=c+1;r<m;r++) if (Math.abs(A[r][c])>Math.abs(A[piv][c])) piv=r;
+    if (Math.abs(A[piv][c])<1e-14) continue;
+    [A[c],A[piv]]=[A[piv],A[c]];
+    for (let r=0;r<m;r++){
+      if (r===c) continue;
+      const f=A[r][c]/A[c][c];
+      for (let k=c;k<=m;k++) A[r][k]-=f*A[c][k];
+    }
+  }
+  return A.map((row,i)=> Math.abs(row[i])<1e-14 ? 0 : row[m]/row[i]);
+}
+function polyval(co,x){ let s=0; for(let i=co.length-1;i>=0;i--) s = s*x + co[i]; return s; }
+function polyder(co){ const d=[]; for(let i=1;i<co.length;i++) d.push(i*co[i]); return d.length?d:[0]; }
+
+/** First root on interval by scan then bisection */
+function findRoot(fn, a, b, steps=400){
+  let prevX=a, prevY=fn(a);
+  for (let i=1;i<=steps;i++){
+    const x = a + (b-a)*i/steps, y = fn(x);
+    if (isFinite(prevY) && isFinite(y) && prevY*y <= 0 && (prevY!==0 || i===1)){
+      let lo=prevX, hi=x, flo=prevY;
+      for (let k=0;k<80;k++){
+        const mid=(lo+hi)/2, fm=fn(mid);
+        if (flo*fm<=0){ hi=mid; } else { lo=mid; flo=fm; }
+      }
+      return (lo+hi)/2;
+    }
+    prevX=x; prevY=y;
+  }
+  return null;
+}
+/** Maximum of a function on an interval (scan + golden section) */
+function findMax(fn,a,b,steps=300){
+  let bx=a, bv=-Infinity;
+  for(let i=0;i<=steps;i++){ const x=a+(b-a)*i/steps, v=fn(x); if(isFinite(v)&&v>bv){bv=v;bx=x;} }
+  let lo=Math.max(a,bx-(b-a)/steps), hi=Math.min(b,bx+(b-a)/steps);
+  const gr=(Math.sqrt(5)-1)/2;
+  for(let k=0;k<60;k++){
+    const c=hi-gr*(hi-lo), d=lo+gr*(hi-lo);
+    if (fn(c)>fn(d)) hi=d; else lo=c;
+  }
+  const x=(lo+hi)/2;
+  return {x, y:fn(x)};
+}
+/** Specific speed nq (metric): rpm · √(m³/s) / m^0.75 */
+function specificSpeed(rpm, Q_m3s, H_per_stage){
+  if (Q_m3s<=0 || H_per_stage<=0) return 0;
+  return rpm*Math.sqrt(Q_m3s)/Math.pow(H_per_stage,0.75);
+}
+function classifyByNq(nq){
+  if (nq < 25)  return {ar:"Radial centrifugal — low nq", en:"Radial – low specific speed", note:"Low specific speed: high head, low flow — often multistage or narrow impeller."};
+  if (nq < 50)  return {ar:"Radial centrifugal — normal nq", en:"Radial flow (normal)", note:"Most common range for single-stage centrifugal pumps."};
+  if (nq < 80)  return {ar:"Radial centrifugal — high nq", en:"Radial flow (high nq)", note:"Approaching Francis geometry; flow path begins to incline."};
+  if (nq < 160) return {ar:"Mixed flow", en:"Mixed flow", note:"Discharge has radial and axial components — high flow, moderate head."};
+  return {ar:"Axial flow (propeller)", en:"Axial flow / propeller", note:"Very high flow, low head; purely axial discharge."};
+}
+/** Suction specific speed Nss (metric) — typical limit ≈ 165–180 */
+function suctionSpecificSpeed(rpm, Q_m3s_per_eye, NPSHr){
+  if (Q_m3s_per_eye<=0 || NPSHr<=0) return 0;
+  return rpm*Math.sqrt(Q_m3s_per_eye)/Math.pow(NPSHr,0.75);
+}
+/* ISO 5199 motor selection table — [max shaft power, motor power] */
+const ISO5199=[[0.18,0.25],[0.27,0.37],[0.40,0.55],[0.55,0.75],[0.81,1.1],[1.1,1.5],
+ [1.7,2.2],[2.3,3],[3.2,4],[4.3,5.5],[6.1,7.5],[9.1,11],[12.8,15],[15.9,18.5],[19,22],
+ [26,30],[32.5,37],[40,45],[49,55],[68,75],[81,90],[100,110],[120,132],[145,160],
+ [181,200],[227,250],[286,315]];
+function iso5199Motor(P){ for(const [lim,m] of ISO5199) if(P<=lim) return m; return null; }
+const IEC_KW=[0.37,0.55,0.75,1.1,1.5,2.2,3,4,5.5,7.5,11,15,18.5,22,30,37,45,55,75,90,110,132,160,200,250,315,355,400,450,500,560,630,710,800,900,1000];
+function nextMotorSize(kw){ for(const s of IEC_KW) if (s>=kw-1e-9) return s; return Math.ceil(kw/100)*100; }
+/** Motor margin per API 610 */
+function motorMargin(P){ if (P<=22) return 1.25; if (P<=55) return 1.15; return 1.10; }
+/* ==== MATH-CORE-END ==== */
+
+/* ─────────── Reference tables ─────────── */
+const FITTINGS=[
+ {n:"Elbow 90° standard",k:0.75,d:"Standard 90° elbow with small radius (R≈1D). Turns the flow sharply — moderate losses. Most common in general piping."},
+ {n:"Elbow 90° long radius",k:0.45,d:"90° elbow with long radius (R≈1.5D or more). Smoother turn than standard; lower losses. Preferred on suction lines."},
+ {n:"Elbow 45°",k:0.35,d:"45° elbow only. Used for gradual direction change, or two in series for 90° with less loss than one sharp elbow."},
+ {n:"180° return bend",k:1.50,d:"Full 180° U-bend. Reverses flow direction. High loss — used in exchangers or tight loops."},
+ {n:"Tee — run (straight)",k:0.40,d:"Tee when flow continues in the straight run (through branch). Lower loss than the branch path."},
+ {n:"Tee — branch",k:1.30,d:"Tee when flow turns into the side branch (90° from the run). Higher loss due to sharp turn."},
+ {n:"Gate valve (open)",k:0.17,d:"Gate valve fully open. Disc lifts out of the flow path almost fully. For isolation only, not throttling."},
+ {n:"Globe valve (open)",k:6.00,d:"Globe valve — flow path zig-zags even when open. Very high loss. Good for precise flow control."},
+ {n:"Angle valve",k:2.00,d:"Angle valve — combines shut-off with a 90° turn. Higher loss than gate, lower than globe."},
+ {n:"Ball valve (open)",k:0.05,d:"Ball valve fully open. Nearly straight bore through the ball. Lowest loss among valves — fast isolation."},
+ {n:"Butterfly valve (open)",k:0.60,d:"Butterfly valve open. Disc stays in the bore even when open, so moderate loss. Light and economical for large sizes."},
+ {n:"Swing check",k:2.00,d:"Swing-type check valve. Prevents reverse flow. Moderate loss. Common on discharge after the pump."},
+ {n:"Lift check",k:10.0,d:"Lift / piston check — disc lifts vertically. Very high loss. Used when tight shut-off against reverse flow is needed."},
+ {n:"Foot valve with strainer",k:5.00,d:"Foot valve with strainer on the suction intake in the tank. Holds prime and blocks debris. High loss."},
+ {n:"Y-strainer (clean)",k:2.00,d:"Y-strainer clean (no clogging). Captures debris before pump or sensitive equipment. Loss rises sharply if fouled."},
+ {n:"Sharp-edged tank inlet",k:0.50,d:"Entry from tank into pipe with sharp edge. Causes vena contracta and moderate loss. Avoid on suction if possible."},
+ {n:"Rounded / bellmouth inlet",k:0.05,d:"Rounded or bellmouth entry. Minimises contraction. Best for suction lines to improve NPSH."},
+ {n:"Exit to tank",k:1.00,d:"Pipe discharge into a tank or atmosphere. All velocity head is lost (K=1). Unavoidable for free discharge."},
+ {n:"Gradual reducer",k:0.20,d:"Concentric reducer. Diameter decreases in flow direction at a small angle. Low loss if angle ≤15°."},
+ {n:"Gradual expander",k:0.30,d:"Concentric expander/diffuser. Diameter increases gradually. Higher loss than a reducer due to possible separation."},
+ {n:"Orifice flow meter",k:2.50,d:"Orifice plate flow meter. Causes a noticeable permanent pressure loss. Prefer manufacturer K if available."},
+ {n:"Flexible connector",k:0.50,d:"Flexible connector / expansion joint. Absorbs vibration and thermal growth. Moderate loss depending on length and bore."},
+ {n:"Other — enter K",k:0.00,d:"Any fitting not listed. Enter K from the manufacturer catalogue or Crane / Idelchik tables."}
+];
+const MATERIALS=[
+ {n:"Commercial carbon steel",e:0.045,g:"Metal",note:"New or lightly used commercial black steel — default in most calculations."},
+ {n:"Drawn / new carbon steel",e:0.02,g:"Metal",note:"Drawn or new smooth carbon steel pipe."},
+ {n:"Galvanized steel",e:0.150,g:"Metal",note:"Zinc-coated steel — higher roughness from the coating."},
+ {n:"Cast iron",e:0.260,g:"Metal",note:"Grey cast iron, unlined — high roughness."},
+ {n:"Cement-lined cast iron",e:0.120,g:"Metal",note:"Cast or ductile iron with cement mortar lining — common in water networks."},
+ {n:"Ductile iron",e:0.100,g:"Metal",note:"Ductile iron without lining or with thin lining."},
+ {n:"Stainless steel 304 / 304L",e:0.015,g:"Metal",note:"General-purpose corrosion-resistant steel; smooth bore."},
+ {n:"Stainless steel 316 / 316L",e:0.015,g:"Metal",note:"Better chloride and chemical resistance — similar roughness to 304."},
+ {n:"Stainless steel 321 / 310",e:0.015,g:"Metal",note:"High-temperature or special service grades — roughness similar to 304/316."},
+ {n:"Polished stainless (sanitary)",e:0.002,g:"Metal",note:"Drawn or electropolished sanitary stainless — very low friction."},
+ {n:"Drawn copper",e:0.0015,g:"Metal",note:"Drawn copper tube — common in HVAC and domestic water."},
+ {n:"Aluminium",e:0.0015,g:"Metal",note:"Drawn or extruded aluminium — smooth bore."},
+ {n:"Titanium",e:0.015,g:"Metal",note:"Aggressive chemicals and seawater — roughness close to stainless."},
+ {n:"PVC",e:0.0015,g:"Plastic",note:"Polyvinyl chloride — cold water and general service up to ~60°C. Very smooth."},
+ {n:"uPVC (unplasticized)",e:0.0015,g:"Plastic",note:"Unplasticized PVC — stiffer than plasticized PVC; common in water and drainage."},
+ {n:"CPVC",e:0.0015,g:"Plastic",note:"Chlorinated PVC — higher temperature rating (~90°C) and better chemical resistance."},
+ {n:"HDPE / PE",e:0.007,g:"Plastic",note:"High-density polyethylene — flexible, for distribution and trenchless installs. Slightly higher roughness than PVC."},
+ {n:"PP (polypropylene)",e:0.0015,g:"Plastic",note:"Chemical and acid service in industrial plants."},
+ {n:"PVDF",e:0.0015,g:"Plastic",note:"Fluoropolymer — severe chemical resistance and elevated temperature."},
+ {n:"ABS",e:0.0015,g:"Plastic",note:"Acrylonitrile butadiene styrene — light, impact-resistant industrial service."},
+ {n:"GRP / FRP (fibreglass)",e:0.02,g:"Other",note:"Glass-fibre reinforced plastic — corrosion-resistant water and chemical lines."},
+ {n:"Concrete",e:0.500,g:"Other",note:"Concrete pipe — high roughness; large diameters and drainage."},
+ {n:"Smoothed / lined concrete",e:0.150,g:"Other",note:"Concrete with improved finish or lining — lower roughness than plain concrete."},
+ {n:"Other — enter roughness",e:0.045,g:"Other",note:"Material not listed. Enter absolute roughness ε (mm) from the catalogue or standard tables."}
+];
+const FLUIDS=[
+ {n:"Water 20°C",rho:998.2,nu:1.004,pv:0.0234,t:20},
+ {n:"Water 40°C",rho:992.2,nu:0.658,pv:0.0738,t:40},
+ {n:"Water 60°C",rho:983.2,nu:0.475,pv:0.199,t:60},
+ {n:"Water 80°C",rho:971.8,nu:0.365,pv:0.474,t:80},
+ {n:"Seawater 25°C",rho:1025,nu:0.960,pv:0.0290,t:25},
+ {n:"Diesel 20°C",rho:840,nu:4.00,pv:0.0010,t:20},
+ {n:"Light oil 40°C",rho:870,nu:32.0,pv:0.0005,t:40},
+ {n:"Heavy oil 40°C",rho:900,nu:220,pv:0.0002,t:40},
+ {n:"Custom",rho:998.2,nu:1.004,pv:0.0234,t:20}
+];
+
+/* ─────────── Helpers ─────────── */
+const $ = s=>document.querySelector(s);
+const $$ = s=>Array.from(document.querySelectorAll(s));
+const val = (id,d=0)=>{ const e=$("#"+id); if(!e) return d; const v=parseFloat(e.value); return isFinite(v)?v:d; };
+const txt = (id)=>($("#"+id)?$("#"+id).value.trim():"");
+const fmt = (x,d=2)=> (x===null||x===undefined||!isFinite(x)) ? "—" : x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+const el = (t,attrs={},html="")=>{const e=document.createElement(t);Object.entries(attrs).forEach(([k,v])=>e.setAttribute(k,v));if(html)e.innerHTML=html;return e;};
+
+/* ─────────── Build rows ─────────── */
+function matOptions(sel){ return MATERIALS.map((m,i)=>`<option value="${i}" ${i===sel?"selected":""} title="${((m.note||"")+" — ε="+m.e+" mm").replace(/"/g,"&quot;")}">${m.n}</option>`).join(""); }
+function pipeOptions(sel){
+  const rows=$$("#pipeTbl tbody tr");
+  return rows.map((r,i)=>{
+    const side=r.querySelector(".p-side").value==="s"?"Suction":"Discharge";
+    const lbl=r.querySelector(".p-lbl").value||("Line "+(i+1));
+    return `<option value="${i}" ${i===sel?"selected":""}>${side} — ${lbl}</option>`;
+  }).join("");
+}
+function addPipeRow(d={}){
+  const tb=$("#pipeTbl tbody");
+  const tr=el("tr");
+  const orient=d.orient||"h";
+  const ang=d.ang??(orient==="h"?0:90);
+  tr.innerHTML=`
+    <td><select class="p-side" style="width:88px">
+      <option value="s" ${d.side!=="d"?"selected":""}>Suction</option>
+      <option value="d" ${d.side==="d"?"selected":""}>Discharge</option></select></td>
+    <td><input type="text" class="p-lbl" value="${d.lbl||""}" placeholder="Label" style="min-width:90px"></td>
+    <td><input type="number" class="p-L num" value="${d.L??10}" step="0.1" style="width:72px"></td>
+    <td><input type="number" class="p-D num" value="${d.D??150}" step="0.1" style="width:72px"></td>
+    <td><select class="p-orient" style="min-width:110px">
+      <option value="h" ${orient==="h"?"selected":""}>Horizontal</option>
+      <option value="up" ${orient==="up"?"selected":""}>Vertical up</option>
+      <option value="dn" ${orient==="dn"?"selected":""}>Vertical down</option>
+      <option value="inc" ${orient==="inc"?"selected":""}>Inclined</option>
+    </select></td>
+    <td><input type="number" class="p-ang num" value="${ang}" step="1" min="0" max="90" style="width:64px" ${orient==="h"||orient==="up"||orient==="dn"?"disabled":""}></td>
+    <td class="n p-dz mono" style="min-width:56px">—</td>
+    <td><select class="p-mat" style="min-width:160px">${matOptions(d.mat??0)}</select></td>
+    <td><input type="number" class="p-eps num" value="${d.eps??MATERIALS[d.mat??0].e}" step="0.0001" style="width:72px"></td>
+    <td><button class="del" title="Delete">✕</button></td>`;
+  const syncAng=()=>{
+    const o=tr.querySelector(".p-orient").value;
+    const a=tr.querySelector(".p-ang");
+    if(o==="h"){ a.value=0; a.disabled=true; }
+    else if(o==="up"||o==="dn"){ a.value=90; a.disabled=true; }
+    else { a.disabled=false; if(+a.value===0||+a.value===90) a.value=30; }
+    updatePipeDz(tr);
+  };
+  tr.querySelector(".p-mat").onchange=e=>{ tr.querySelector(".p-eps").value=MATERIALS[+e.target.value].e; };
+  tr.querySelector(".p-orient").onchange=syncAng;
+  tr.querySelector(".p-L").oninput=()=>updatePipeDz(tr);
+  tr.querySelector(".p-ang").oninput=()=>updatePipeDz(tr);
+  tr.querySelector(".del").onclick=()=>{ tr.remove(); refreshFitSelectors(); };
+  tr.querySelector(".p-side").onchange=refreshFitSelectors;
+  tr.querySelector(".p-lbl").oninput=refreshFitSelectors;
+  tb.appendChild(tr); syncAng(); refreshFitSelectors();
+}
+function updatePipeDz(tr){
+  const L=+tr.querySelector(".p-L").value||0;
+  const o=tr.querySelector(".p-orient").value;
+  let ang=+tr.querySelector(".p-ang").value||0;
+  if(o==="h") ang=0;
+  if(o==="up"||o==="dn") ang=90;
+  const sign=o==="dn"?-1:1;
+  const dz=L*Math.sin(ang*Math.PI/180)*sign;
+  tr.querySelector(".p-dz").textContent=isFinite(dz)?dz.toFixed(2):"—";
+  return dz;
+}
+function fitOptions(sel){ return FITTINGS.map((f,i)=>`<option value="${i}" ${i===sel?"selected":""} title="${(f.d||"").replace(/"/g,"&quot;")}">${f.n}</option>`).join(""); }
+function addFitRow(d={}){
+  const tb=$("#fitTbl tbody");
+  const tr=el("tr");
+  tr.innerHTML=`
+    <td><select class="f-pipe" style="min-width:130px">${pipeOptions(d.pipe??0)}</select></td>
+    <td><select class="f-type" style="min-width:150px">${fitOptions(d.type??0)}</select></td>
+    <td><input type="number" class="f-n num" value="${d.n??1}" step="1" min="0" style="width:62px"></td>
+    <td><input type="number" class="f-k num" value="${d.k??FITTINGS[d.type??0].k}" step="0.01" style="width:72px"></td>
+    <td class="n f-sum mono">—</td>
+    <td><button class="del" title="Delete">✕</button></td>`;
+  const sum=()=>{ tr.querySelector(".f-sum").textContent=fmt((+tr.querySelector(".f-n").value||0)*(+tr.querySelector(".f-k").value||0),2); };
+  tr.querySelector(".f-type").onchange=e=>{ tr.querySelector(".f-k").value=FITTINGS[+e.target.value].k; sum(); };
+  tr.querySelector(".f-n").oninput=sum; tr.querySelector(".f-k").oninput=sum;
+  tr.querySelector(".del").onclick=()=>tr.remove();
+  tb.appendChild(tr); sum();
+}
+function refreshFitSelectors(){
+  $$("#fitTbl tbody tr").forEach(tr=>{
+    const s=tr.querySelector(".f-pipe"); const cur=+s.value||0;
+    s.innerHTML=pipeOptions(Math.min(cur,$$("#pipeTbl tbody tr").length-1));
+  });
+}
+function addCurveRow(d={}){
+  const tb=$("#curveTbl tbody");
+  const tr=el("tr");
+  tr.innerHTML=`
+    <td><input type="number" class="c-q num" value="${d.q??""}" step="0.1"></td>
+    <td><input type="number" class="c-h num" value="${d.h??""}" step="0.1"></td>
+    <td><input type="number" class="c-e num" value="${d.e??""}" step="0.1"></td>
+    <td><input type="number" class="c-npsh num" value="${d.np??""}" step="0.1"></td>
+    <td><input type="number" class="c-p num" value="${d.p??""}" step="0.1"></td>
+    <td><button class="del">✕</button></td>`;
+  tr.querySelector(".del").onclick=()=>tr.remove();
+  tb.appendChild(tr);
+}
+
+/* ─────────── Read inputs ─────────── */
+function readPipes(){
+  return $$("#pipeTbl tbody tr").map((tr,i)=>{
+    const orient=tr.querySelector(".p-orient")?.value||"h";
+    let ang=+tr.querySelector(".p-ang")?.value||0;
+    if(orient==="h") ang=0;
+    if(orient==="up"||orient==="dn") ang=90;
+    const sign=orient==="dn"?-1:1;
+    const L=+tr.querySelector(".p-L").value||0;
+    const dz=L*Math.sin(ang*Math.PI/180)*sign;
+    if(tr.querySelector(".p-dz")) tr.querySelector(".p-dz").textContent=dz.toFixed(2);
+    return {
+      i, side:tr.querySelector(".p-side").value,
+      lbl:tr.querySelector(".p-lbl").value||("Line "+(i+1)),
+      L, D:(+tr.querySelector(".p-D").value||0)/1000,
+      eps:(+tr.querySelector(".p-eps").value||0)/1000,
+      orient, ang, dz, K:0
+    };
+  });
+}
+function readFittings(pipes){
+  $$("#fitTbl tbody tr").forEach(tr=>{
+    const idx=+tr.querySelector(".f-pipe").value;
+    const K=(+tr.querySelector(".f-n").value||0)*(+tr.querySelector(".f-k").value||0);
+    if (pipes[idx]) pipes[idx].K+=K;
+  });
+  return pipes;
+}
+function readCurve(){
+  const pts=[];
+  $$("#curveTbl tbody tr").forEach(tr=>{
+    const q=parseFloat(tr.querySelector(".c-q").value), h=parseFloat(tr.querySelector(".c-h").value);
+    if (!isFinite(q)||!isFinite(h)) return;
+    pts.push({q,h,
+      e:parseFloat(tr.querySelector(".c-e").value),
+      np:parseFloat(tr.querySelector(".c-npsh").value),
+      p:parseFloat(tr.querySelector(".c-p").value)});
+  });
+  pts.sort((a,b)=>a.q-b.q);
+  return pts;
+}
+
+/* ─────────── System-curve calculation ─────────── */
+function buildSystem(){
+  const rho=val("rho",998), nu=val("nu",1.004)*1e-6, patm=val("patm",1.013);
+  const zs=val("zs"), zd=val("zd"), ps=val("ps"), pd=val("pd");
+  const pipes=readFittings(readPipes());
+  /* Geometric head from pipe orientations: Δz = L·sin(θ), sign by rising/falling */
+  const HgeoPipes=pipes.reduce((s,p)=>s+(p.dz||0),0);
+  const HgeoTanks=(zd-zs);
+  /* Prefer tank levels for overall static head (datum at pump); pipe Δz is checked for consistency */
+  const Hstat=HgeoTanks+((pd-ps)*1e5)/(rho*G);
+  function losses(Q_m3h){
+    const Q=Q_m3h/3600;
+    let hs=0, hd=0; const det=[];
+    for (const p of pipes){
+      if (p.D<=0){ det.push({...p,v:0,Re:0,f:0,h:0}); continue; }
+      const A=Math.PI*p.D*p.D/4, v=Q/A, Re=v*p.D/nu;
+      const f=frictionFactor(Re,p.eps/p.D);
+      const h=(f*p.L/p.D + p.K)*v*v/(2*G);
+      if (p.side==="s") hs+=h; else hd+=h;
+      det.push({...p,v,Re,f,h});
+    }
+    return {hs,hd,tot:hs+hd,det};
+  }
+  return {Hstat, HgeoPipes, HgeoTanks, rho, nu, patm, zs, ps, pipes, losses,
+    H:(Q)=>Hstat+losses(Q).tot};
+}
+function npshAvailable(sys,Q){
+  if ($("#npshMode").value==="manual") return val("npshaManual",0);
+  const {rho,patm,zs,ps}=sys, pv=val("pv",0.0234);
+  const hf=sys.losses(Q).hs;
+  return ((patm+ps)*1e5)/(rho*G) + zs - hf - (pv*1e5)/(rho*G);
+}
+
+/* ─────────── Main calculation engine ─────────── */
+let CTX=null;
+function calculate(){
+  const mode = $("#pumpMode .on").dataset.mode;
+  const sys  = buildSystem();
+  const Qreq = val("Qreq",0);
+  const rho  = sys.rho, rpm=val("rpm",2950), stages=Math.max(1,val("stages",1));
+  const eyes = +$("#suctionType").value;
+  const motEff = val("motEff",93)/100;
+  const checks=[];
+  const push=(lvl,t)=>checks.push({lvl,t});
+
+  let R = {mode, sys, Qreq, rho, rpm, stages, eyes, motEff};
+
+  if (mode==="dyn"){
+    const pts=readCurve();
+    if (pts.length<3){ alert("At least 3 points are required on the pump curve."); return; }
+    const qs=pts.map(p=>p.q), hs=pts.map(p=>p.h);
+    const coH=polyfit(qs,hs,+$("#degH").value);
+    const ep=pts.filter(p=>isFinite(p.e)), np=pts.filter(p=>isFinite(p.np)), pp=pts.filter(p=>isFinite(p.p));
+    const coE=ep.length>=3?polyfit(ep.map(p=>p.q),ep.map(p=>p.e),Math.min(3,ep.length-1)):null;
+    const coN=np.length>=3?polyfit(np.map(p=>p.q),np.map(p=>p.np),Math.min(3,np.length-1)):null;
+    const coP=pp.length>=3?polyfit(pp.map(p=>p.q),pp.map(p=>p.p),Math.min(3,pp.length-1)):null;
+    const Qmin=Math.min(...qs), Qmax=Math.max(...qs);
+    const Hp=q=>polyval(coH,q), Ef=q=>coE?polyval(coE,q):NaN, Np=q=>coN?polyval(coN,q):NaN;
+
+    // Duty point = Curve intersection
+    const Qop=findRoot(q=>Hp(q)-sys.H(q), Math.max(0.01,Qmin), Qmax*1.02, 600);
+    R.Hp=Hp; R.Ef=Ef; R.Np=Np; R.coP=coP; R.pts=pts; R.Qmin=Qmin; R.Qmax=Qmax;
+
+    if (Qop===null){
+      push("bad","Pump curve does not intersect the system curve within the datasheet range — pump unsuitable or data incomplete.");
+      R.Qop=NaN;
+    } else {
+      R.Qop=Qop; R.Hop=Hp(Qop);
+      R.eta=coE?Math.max(1,Math.min(95,Ef(Qop)))/100:NaN;
+      R.npshr=coN?Np(Qop):NaN;
+      R.npsha=npshAvailable(sys,Qop);
+      // BEP
+      const bep = coE ? findMax(Ef, Math.max(0.01,Qmin), Qmax) : {x:NaN,y:NaN};
+      R.Qbep=bep.x; R.etaBep=bep.y;
+      // Power
+      R.Ph = rho*G*(R.Qop/3600)*R.Hop/1000;                 // Hydraulic power, kW
+      R.Pshaft = coP && isFinite(polyval(coP,R.Qop)) ? polyval(coP,R.Qop) : (isFinite(R.eta)? R.Ph/R.eta : NaN);
+      if (isFinite(R.eta) && !coP) R.Pshaft=R.Ph/R.eta;
+      R.Pmot = isFinite(R.Pshaft)? R.Pshaft/motEff : NaN;
+      R.useISO = $("#motStd").value==="iso";
+      R.margin = isFinite(R.Pshaft)? motorMargin(R.Pshaft):1.15;
+      R.PmotSel = !isFinite(R.Pshaft) ? NaN
+        : (R.useISO ? (iso5199Motor(R.Pshaft)||nextMotorSize(R.Pshaft*1.10))
+                    : nextMotorSize(R.Pshaft*R.margin));
+      R.shutoff=Hp(Math.max(0,Qmin));
+      // Specific speed
+      const Qb = isFinite(R.Qbep)?R.Qbep:R.Qop, Hb = Hp(Qb);
+      R.nq = specificSpeed(rpm, (Qb/3600)/eyes, Hb/stages);
+      R.cls = classifyByNq(R.nq);
+      R.nss = isFinite(R.npshr)? suctionSpecificSpeed(rpm,(R.Qop/3600)/eyes,R.npshr):NaN;
+      R.dP = rho*G*R.Hop/1e5;                                // Differential pressure, bar
+      R.pOut = val("ps",0) + R.dP;
+    }
+  } else {
+    // Positive displacement
+    const disp=val("pdDisp",0)/1000, volEff=val("pdVol",92)/100, tot=val("pdEff",78)/100;
+    const Qth=disp*rpm*60;                                    // m³/h Theoretical
+    R.Qop=Qth*volEff; R.Qth=Qth;
+    R.Hop=sys.H(R.Qop);
+    R.dP=rho*G*R.Hop/1e5;
+    R.pOut=val("ps",0)+R.dP;
+    R.Ph=rho*G*(R.Qop/3600)*R.Hop/1000;
+    R.Pshaft=R.Ph/tot; R.eta=tot;
+    R.Pmot=R.Pshaft/motEff;
+    R.useISO=$("#motStd").value==="iso";
+    R.margin=motorMargin(R.Pshaft);
+    R.PmotSel=R.useISO?(iso5199Motor(R.Pshaft)||nextMotorSize(R.Pshaft*1.10))
+                      :nextMotorSize(R.Pshaft*R.margin);
+    R.npshr=val("pdNpshr",3);
+    R.npsha=npshAvailable(sys,R.Qop);
+    R.pdPmax=val("pdPmax",16);
+  }
+
+  CTX=R;
+  runChecks(R,push,checks);
+  renderVerdict(R,checks);
+  renderKPIs(R);
+  renderChecks(checks);
+  renderSpecs(R);
+  renderClass(R);
+  renderLosses(R);
+  renderDataTable(R);
+  drawCharts(R);
+}
+
+/* ─────────── Checks ─────────── */
+function runChecks(R,push,checks){
+  const Qreq=R.Qreq;
+  if (R.Qop===null||!isFinite(R.Qop)) return;
+  /* Pipe elevation vs tank levels */
+  if (isFinite(R.sys.HgeoPipes) && isFinite(R.sys.HgeoTanks)){
+    const ddz=R.sys.HgeoPipes-R.sys.HgeoTanks;
+    if (Math.abs(ddz)>0.5)
+      push("warn",`<b>Elevation consistency:</b> ΣΔz from pipe orientations = ${fmt(R.sys.HgeoPipes,2)} m vs tank levels (zd−zs) = ${fmt(R.sys.HgeoTanks,2)} m (difference ${fmt(ddz,2)} m). Static head uses tank levels; align pipe angles/lengths or tank elevations.`);
+    else if (R.sys.pipes.some(p=>p.orient&&p.orient!=="h"))
+      push("ok",`<b>Elevation consistency:</b> pipe ΣΔz (${fmt(R.sys.HgeoPipes,2)} m) matches tank Δz (${fmt(R.sys.HgeoTanks,2)} m).`);
+  }
+  const dev=(R.Qop-Qreq)/Qreq*100;
+  R.dev=dev;
+  if (Math.abs(dev)<=5) push("ok",`<b>Flow:</b> duty point ${fmt(R.Qop,1)} m³/h vs ${fmt(Qreq,1)} required — deviation ${fmt(dev,1)}% is within ±5%.`);
+  else if (Math.abs(dev)<=10) push("warn",`<b>Flow:</b> deviation ${fmt(dev,1)}%  from required. Acceptable preliminarily; prefer impeller trim, throttle valve, or speed change.`);
+  else push("bad",`<b>Flow:</b> deviation ${fmt(dev,1)}%  is large — pump is ${dev>0?"larger":"smaller"}  than needed for this system.`);
+
+  const Hneed=R.sys.H(Qreq);
+  R.Hneed=Hneed;
+  const Hat=R.mode==="dyn"?R.Hp(Qreq):null;
+  if (R.mode==="dyn"){
+    if (Hat>=Hneed) push("ok",`<b>Head:</b> at required flow the pump delivers ${fmt(Hat,2)} m and the system needs ${fmt(Hneed,2)} m — surplus ${fmt(Hat-Hneed,2)} m.`);
+    else push("bad",`<b>Head:</b> at required flow the pump delivers ${fmt(Hat,2)} m only, and the system needs ${fmt(Hneed,2)} m — shortfall ${fmt(Hneed-Hat,2)} m.`);
+  }
+
+  if (isFinite(R.npshr)){
+    const m=R.npsha-R.npshr, need=val("npshMargin",0.6);
+    if (m>=need) push("ok",`<b>NPSH:</b> available ${fmt(R.npsha,2)} m required ${fmt(R.npshr,2)} m — margin ${fmt(m,2)} m ≥ ${fmt(need,2)} m.`);
+    else if (m>0) push("warn",`<b>NPSH:</b> margin ${fmt(m,2)} m below required ${fmt(need,2)} m — cavitation risk if conditions change.`);
+    else push("bad",`<b>NPSH:</b> available ${fmt(R.npsha,2)} m below required ${fmt(R.npshr,2)} m — <b>cavitation expected</b>. Raise suction level, enlarge suction pipe, or reduce fittings.`);
+  } else push("info","<b>NPSH:</b> insufficient NPSHr data in the table for comparison.");
+
+  if (R.mode==="dyn" && isFinite(R.Qbep)){
+    const r=R.Qop/R.Qbep*100; R.bepRatio=r;
+    if (r>=70&&r<=120) push("ok",`<b>Duty vs BEP:</b> ${fmt(r,0)}% — inside preferred operating region POR (70–120%).`);
+    else if (r>=50&&r<=130) push("warn",`<b>Duty vs BEP:</b> ${fmt(r,0)}% — outside POR, within allowable range only. Expect higher radial loads, vibration, shorter bearing life.`);
+    else push("bad",`<b>Duty vs BEP:</b> ${fmt(r,0)}% — far from BEP; not acceptable for continuous duty.`);
+  }
+  if (R.mode==="dyn" && isFinite(R.eta)){
+    const e=R.eta*100;
+    if (e>=70) push("ok",`<b>Efficiency:</b> ${fmt(e,1)}% at duty — good.`);
+    else if (e>=55) push("warn",`<b>Efficiency:</b> ${fmt(e,1)}% — moderate; consider a better model for continuous duty.`);
+    else push("bad",`<b>Efficiency:</b> ${fmt(e,1)}% low — excess energy cost over the pump life.`);
+  }
+  if (isFinite(R.nss) && R.nss>0){
+    if (R.nss<=165) push("ok",`<b>Suction specific speed Nss:</b> ${fmt(R.nss,0)} (metric) — within safe limit ≤ 165.`);
+    else push("warn",`<b>Suction specific speed Nss:</b> ${fmt(R.nss,0)} above 165 — relatively large eye; suction recirculation possible at partial loads.`);
+  }
+  // Pipe velocities
+  const det=R.sys.losses(R.Qop).det;
+  det.forEach(d=>{
+    if (d.D<=0) return;
+    const lim=d.side==="s"?1.8:3.5, name=(d.side==="s"?"Suction":"Discharge")+" — "+d.lbl;
+    if (d.v>lim) push("warn",`<b>Velocity in ${name}:</b> ${fmt(d.v,2)} m/s above recommended (${fmt(lim,1)} m/s) — enlarge diameter to cut losses${d.side==="s"?" and improve NPSH":""}.`);
+    if (d.side==="s" && d.v>0 && d.v<0.6) push("info",`<b>Velocity in ${name}:</b> ${fmt(d.v,2)} m/s low — solids may settle if present.`);
+  });
+  const pReq=parseFloat($("#pReqOut").value);
+  if (isFinite(pReq)){
+    if (R.pOut>=pReq) push("ok",`<b>Pressure:</b> pump reaches ${fmt(R.pOut,2)} bar g vs ${fmt(pReq,2)} bar g required.`);
+    else push("bad",`<b>Pressure:</b> pump reaches ${fmt(R.pOut,2)} bar g only; required ${fmt(pReq,2)} bar g.`);
+  }
+  if (val("nu",1)>20) push("warn",`<b>Viscosity:</b> ${fmt(val("nu"),1)} cSt above 20 — correct the water-based datasheet curve with HI 9.6.7 viscosity factors; actual efficiency will drop.`);
+  if (R.mode==="pd"){
+    push("info","<b>Positive displacement:</b> a relief valve is required on the discharge before the first isolation valve — sudden shut-off can over-pressurize the line.");
+    if (R.pOut>R.pdPmax) push("bad",`<b>Pressure:</b> system imposes ${fmt(R.pOut,2)} bar g which exceeds design ${fmt(R.pdPmax,2)} bar g.`);
+    else push("ok",`<b>Pressure:</b> system imposes ${fmt(R.pOut,2)} bar g within design ${fmt(R.pdPmax,2)} bar g.`);
+  }
+}
+
+/* ─────────── Rendering ─────────── */
+function renderVerdict(R,checks){
+  const bad=checks.filter(c=>c.lvl==="bad").length, warn=checks.filter(c=>c.lvl==="warn").length;
+  let cls,big,small,head,body;
+  if (bad>0){ cls="st-bad"; big="Not suitable"; small="NOT SUITABLE";
+    head="This pump does not match the system"; body=`${bad} check(s) failed${warn?` and ${warn} warning(s)`:""}. Review the red items below — you likely need another model or a system change.`;}
+  else if (warn>0){ cls="st-warn"; big="Conditional match"; small="CONDITIONAL";
+    head="Pump is usable with notes"; body=`All critical checks passed, with ${warn} warning(s) that need a decision before installation.`;}
+  else { cls="st-ok"; big="Suitable"; small="SUITABLE";
+    head="Pump matches the system curve"; body="Duty point, head, NPSH, efficiency and position relative to BEP are all within acceptable limits.";}
+  const conf = (typeof VERIFY!=="undefined" && VERIFY && VERIFY.ok)
+    ? `<span class="pill p-ok">Confidence: verified curve ±${fmt(VERIFY.tol,1)}%</span>`
+    : (typeof VERIFY!=="undefined" && VERIFY)
+      ? `<span class="pill p-bad">Confidence: curve failed accuracy check (${fmt(VERIFY.err,2)}%)  — do not rely on this verdict</span>`
+      : `<span class="pill p-warn">Confidence: unverified curve — preliminary screening only; verify the curve before committing</span>`;
+  $("#verdict").innerHTML=`<div class="stamp ${cls}"><span class="big">${big}</span><span class="small">${small}</span></div>
+    <div class="msg"><h3>${head}</h3><span style="color:var(--muted)">${body}</span><div style="margin-top:7px">${conf}</div></div>`;
+}
+function renderKPIs(R){
+  const k=[];
+  const add=(key,v,u)=>k.push(`<div class="kpi"><span class="k">${key}</span><span class="v">${v}<span class="u">${u||""}</span></span></div>`);
+  add("Duty flow",fmt(R.Qop,1),"m³/h");
+  add("Duty head",fmt(R.Hop,2),"m");
+  add("Δp",fmt(R.dP,2),"bar");
+  add("Efficiency",isFinite(R.eta)?fmt(R.eta*100,1):"—","%");
+  add("Shaft power",fmt(R.Pshaft,2),"kW");
+  add("Selected motor",fmt(R.PmotSel,2),"kW");
+  add("NPSHa",fmt(R.npsha,2),"m");
+  add("NPSHr",fmt(R.npshr,2),"m");
+  if (R.mode==="dyn"){ add("nq",fmt(R.nq,1),""); add("% of BEP",isFinite(R.bepRatio)?fmt(R.bepRatio,0):"—","%"); }
+  $("#kpis").innerHTML=k.join("");
+}
+function renderChecks(checks){
+  const ic={ok:["i-ok","✓"],warn:["i-warn","!"],bad:["i-bad","✕"],info:["i-info","i"]};
+  $("#checks").innerHTML = checks.length ? checks.map(c=>{
+    const [cl,ch]=ic[c.lvl];
+    return `<li><span class="ico ${cl}">${ch}</span><span>${c.t}</span></li>`;
+  }).join("") : `<li><span class="ico i-info">i</span><span>No remarks.</span></li>`;
+}
+function renderSpecs(R){
+  const rows=(arr)=>arr.map(([a,b,hl])=>`<tr class="${hl?"hl":""}"><th>${a}</th><td>${b}</td></tr>`).join("");
+  const A=[
+    ["Model / brand", txt("pModel")||"—"],
+    ["Duty flow Q", `${fmt(R.Qop,1)} m³/h &nbsp;<span class="hint">(${fmt(R.Qop/3.6,1)} L/s)</span>`,1],
+    ["Duty head H", `${fmt(R.Hop,2)} m`,1],
+    ["Differential pressure Δp", `${fmt(R.dP,2)} bar`],
+    ["Discharge pressure", `${fmt(R.pOut,2)} bar g`],
+    ["Required flow", `${fmt(R.Qreq,1)} m³/h`],
+    ["System head at required flow", `${fmt(R.Hneed,2)} m`],
+    ["Static head", `${fmt(R.sys.Hstat,2)} m`],
+    ["Total losses at duty", `${fmt(R.sys.losses(R.Qop).tot,2)} m`],
+    ["Suction-line losses", `${fmt(R.sys.losses(R.Qop).hs,2)} m`],
+    ["Discharge-line losses", `${fmt(R.sys.losses(R.Qop).hd,2)} m`],
+    ["Shut-off head", R.mode==="dyn"?`${fmt(R.shutoff,2)} m`:"—"],
+    ["Pump-curve source", VERIFY
+      ? `<span class="pill ${VERIFY.ok?"p-ok":"p-bad"}">${VERIFY.ok?"Digitised & verified ±"+fmt(VERIFY.tol,1)+"%":"Digitised — failed check "+fmt(VERIFY.err,2)+"%"}</span>`
+      : `<span class="pill p-warn">Unverified</span> <span class="hint">Manual or estimated entry</span>`,1]
+  ];
+  const B=[
+    ["Hydraulic power Ph", `${fmt(R.Ph,2)} kW`],
+    ["Pump shaft power", `${fmt(R.Pshaft,2)} kW`,1],
+    ["Pump efficiency", isFinite(R.eta)?`${fmt(R.eta*100,1)} %`:"—",1],
+    ["Motor efficiency", `${fmt(R.motEff*100,1)} %`],
+    ["Electrical input power", `${fmt(R.Pmot,2)} kW`],
+    ["Motor selection basis", R.useISO?"ISO 5199 table":`API 610 — margin × ${fmt(R.margin,2)}`],
+    ["Selected motor power", `<b>${fmt(R.PmotSel,2)} kW</b>`,1],
+    ["Speed", `${fmt(R.rpm,0)} rpm`],
+    ["Stages", `${R.stages}`],
+    ["Impeller diameter", `${fmt(val("impD"),0)} mm`],
+    ["BEP efficiency", R.mode==="dyn"&&isFinite(R.etaBep)?`${fmt(R.etaBep,1)} % at ${fmt(R.Qbep,1)} m³/h`:"—"],
+    ["Est. annual energy (8000 h)", isFinite(R.Pmot)?`${fmt(R.Pmot*8000,0)} kWh`:"—"]
+  ];
+  $("#specA").innerHTML=rows(A); $("#specB").innerHTML=rows(B);
+}
+
+/* Pump classification & bearings */
+function bearingAdvice(R){
+  const P=R.Pshaft||0, rpm=R.rpm, vert=$("#orient").value==="v", multi=R.stages>1;
+  let pump, motor, lube;
+  if (vert){
+    pump="Guide / line-shaft bearings (carbon, rubber or product-lubricated bronze) along the shaft; upthrust is taken by the motor thrust bearing at the top.";
+    motor = P>110
+      ? "Vertical motor: tilting-pad or duplex angular-contact thrust bearing plus a deep-groove guide bearing below."
+      : "Vertical motor: angular-contact (7xxx) or spherical-roller thrust (29xxx) on top plus a deep-groove radial (6xxx) below.";
+  } else if (P>300 || (rpm>=2900 && P>200)){
+    pump="Hydrodynamic sleeve/journal bearings (white metal) for radial load + Kingsbury tilting-pad thrust bearing for axial load — API 610 practice for this power class.";
+    motor="Sleeve bearings with oil-ring or forced lubrication; shaft-current insulation recommended if a VFD is fitted.";
+  } else if (P>110 || multi){
+    pump="Duplex angular-contact pair (7xxx back-to-back) at the thrust end for axial load + cylindrical roller (NU 2xx) at the coupling end for radial load.";
+    motor="Deep-groove ball bearings (6xxx C3) both ends — locating bearing at the drive end, floating at the non-drive end for thermal growth.";
+  } else {
+    pump="Deep-groove ball (6xxx) at the coupling end for radial load + angular-contact pair (7xxx back-to-back) at the impeller end for axial load — standard end-suction arrangement.";
+    motor="Deep-groove ball bearings (6xxx C3) both ends — typical for IEC motors in this range.";
+  }
+  lube = P>150||rpm>3000
+    ? "Lubrication: oil bath (oil ring) or oil mist — grease is inadequate at this power/speed."
+    : "Lubrication: grease with periodic re-greasing, or oil bath with constant-level oiler for continuous duty.";
+  return {pump,motor,lube};
+}
+function pdSubtypeInfo(){
+  const t=$("#pdType").value;
+  const map={
+    gear:["Gear","Rotary","Steady smooth flow; excellent for oils and high viscosity, but sensitive to solids because gear clearances are tight."],
+    screw:["Screw","Rotary","Nearly pulse-free, quiet; handles very high viscosities and pressures — common for fuels and heavy oils."],
+    lobe:["Lobe","Rotary","Non-contacting lobes suit shear-sensitive, hygienic and solids-laden fluids; volumetric efficiency falls at low viscosity."],
+    vane:["Vane","Rotary","Uniform flow and good dry-lift capability; suited to low-viscosity liquids and solvents."],
+    pc:["Progressive cavity","Rotary","Steady low-shear flow — ideal for sludge, high viscosity and large solids."],
+    peri:["Peristaltic","Rotary","Fluid contacts only the hose — good for abrasive, sterile and chemical service; maintenance is hose replacement."],
+    piston:["Piston","Reciprocating","High pressure and pulsed flow — a pulsation dampener is normally required."],
+    plunger:["Plunger","Reciprocating","Highest pressures and high accuracy; external packing is easy to service — common in injection and high-pressure wash."],
+    diaph:["Diaphragm","Reciprocating","Complete isolation between fluid and drive — preferred for hazardous chemicals and precision dosing."]
+  };
+  return map[t];
+}
+function renderClass(R){
+  let html="";
+  if (R.mode==="dyn"){
+    const c=R.cls||classifyByNq(R.nq||0);
+    const orient=$("#orient").value==="v"?"Vertical shaft":"Horizontal shaft";
+    html+=`<table class="spec">
+      <tr class="hl"><th>Main class</th><td><b>Dynamic (rotodynamic)</b> — continuous energy transfer via a rotating impeller; flow varies with system pressure.</td></tr>
+      <tr><th>Hydraulic type</th><td><b>${c.en}</b></td></tr>
+      <tr><th>Specific speed nq</th><td class="mono">${fmt(R.nq,1)} <span class="hint">(rpm·√(m³/s)/m^0.75) · US Ns ≈ ${fmt(R.nq*51.64,0)}</span></td></tr>
+      <tr><th>Mounting</th><td>${orient}</td></tr>
+      <tr><th>Suction arrangement</th><td>${R.eyes===2?"Double suction":"Single suction"}</td></tr>
+      <tr><th>Stages</th><td>${R.stages>1?`Multistage (${R.stages} stages)`:"Single stage"}</td></tr>
+      <tr><th>Basis of classification</th><td class="hint" style="font-weight:400">${c.note}</td></tr>
+    </table>`;
+    const bands=[[25,"< 25","Radial low nq"],[50,"25–50","Radial normal"],[80,"50–80","Radial high nq"],[160,"80–160","Mixed flow"],[Infinity,"> 160","Axial flow"]];
+    const hit=bands.findIndex(b=>(R.nq||0)<b[0]);
+    html+=`<div class="muted-box" style="margin-top:12px"><b>Specific-speed map:</b> `+
+      bands.map((b,i)=>`<span class="pill ${i===hit?"p-ok":""}" style="margin:2px 3px;${i===hit?"":"color:var(--muted)"}">${b[1]} · ${b[2]}</span>`).join("")+
+      `</div>`;
+  } else {
+    const [sub,fam,note]=pdSubtypeInfo();
+    html+=`<table class="spec">
+      <tr class="hl"><th>Main class</th><td><b>Positive displacement</b> — traps a fixed fluid volume each cycle, so flow is nearly independent of pressure.</td></tr>
+      <tr><th>Family</th><td><b>${fam}</b></td></tr>
+      <tr><th>Subtype</th><td><b>${sub}</b></td></tr>
+      <tr><th>Theoretical flow</th><td class="mono">${fmt(R.Qth,2)} m³/h</td></tr>
+      <tr><th>Actual flow after slip</th><td class="mono">${fmt(R.Qop,2)} m³/h</td></tr>
+      <tr><th>Subtype notes</th><td class="hint" style="font-weight:400">${note}</td></tr>
+    </table>`;
+  }
+  const b=bearingAdvice(R);
+  const pB=txt("pBearing"), mB=txt("mBearing");
+  html+=`<table class="spec" style="margin-top:14px">
+    <tr class="hl"><th>Pump bearings — recommended</th><td>${b.pump}</td></tr>
+    ${pB?`<tr><th>Pump bearings — datasheet</th><td class="mono">${pB}</td></tr>`:""}
+    <tr class="hl"><th>Motor bearings — recommended</th><td>${b.motor}</td></tr>
+    ${mB?`<tr><th>Motor bearings — datasheet</th><td class="mono">${mB}</td></tr>`:""}
+    <tr><th>Lubrication</th><td>${b.lube}</td></tr>
+  </table>`;
+  $("#classBox").innerHTML=html;
+}
+function renderLosses(R){
+  const det=R.sys.losses(R.Qop).det;
+  let h=`<thead><tr><th>Side</th><th>Description</th><th>L m</th><th>D mm</th><th>Orient.</th><th>Δz m</th><th>ΣK</th><th>V m/s</th><th>Re</th><th>f</th><th>Loss m</th></tr></thead><tbody>`;
+  const orientLab={h:"Horizontal",up:"Vertical ↑",dn:"Vertical ↓",inc:"Inclined"};
+  det.forEach(d=>{
+    h+=`<tr><td>${d.side==="s"?"Suction":"Discharge"}</td><td>${d.lbl}</td><td class="n mono">${fmt(d.L,1)}</td>
+      <td class="n mono">${fmt(d.D*1000,0)}</td><td>${orientLab[d.orient]||d.orient||"—"}</td>
+      <td class="n mono">${fmt(d.dz,2)}</td><td class="n mono">${fmt(d.K,2)}</td>
+      <td class="n mono">${fmt(d.v,2)}</td><td class="n mono">${d.Re>=1e5?(d.Re/1000).toFixed(0)+"k":fmt(d.Re,0)}</td>
+      <td class="n mono">${fmt(d.f,4)}</td><td class="n mono">${fmt(d.h,3)}</td></tr>`;
+  });
+  const L=R.sys.losses(R.Qop);
+  h+=`<tr style="background:var(--panel-2);font-weight:600"><td colspan="10">Total friction+fittings (suction ${fmt(L.hs,2)} + discharge ${fmt(L.hd,2)}) · ΣΔz pipes = ${fmt(R.sys.HgeoPipes,2)} m · tank Δz = ${fmt(R.sys.HgeoTanks,2)} m</td><td class="n mono">${fmt(L.tot,3)}</td></tr></tbody>`;
+  $("#lossTbl").innerHTML=h;
+}
+function renderDataTable(R){
+  const Qmax=chartQmax(R);
+  let h=`<thead><tr><th>Q m³/h</th><th>H system m</th>${R.mode==="dyn"?"<th>H pump m</th><th>η %</th><th>NPSHr m</th>":""}<th>NPSHa m</th></tr></thead><tbody>`;
+  for (let i=0;i<=20;i++){
+    const q=Qmax*i/20;
+    const isOp = R.Qop && Math.abs(q-R.Qop)<Qmax/40;
+    h+=`<tr${isOp?' style="background:#FFF6E5"':''}><td class="n mono">${fmt(q,1)}</td><td class="n mono">${fmt(R.sys.H(q),2)}</td>`;
+    if (R.mode==="dyn"){
+      const inR = q>=R.Qmin && q<=R.Qmax;
+      h+=`<td class="n mono">${inR?fmt(R.Hp(q),2):"—"}</td><td class="n mono">${inR&&isFinite(R.Ef(q))?fmt(R.Ef(q),1):"—"}</td><td class="n mono">${inR&&isFinite(R.Np(q))?fmt(R.Np(q),2):"—"}</td>`;
+    }
+    h+=`<td class="n mono">${fmt(npshAvailable(R.sys,q),2)}</td></tr>`;
+  }
+  $("#dataTbl").innerHTML=h+"</tbody>";
+}
+
+/* ─────────── Charts ─────────── */
+function chartQmax(R){
+  const a=R.mode==="dyn"?R.Qmax*1.05:R.Qop*1.6;
+  return Math.max(a, R.Qreq*1.35, R.Qop*1.25);
+}
+const CH={mainChart:380,npshChart:230};          /* Fixed height in px — not read from canvas */
+function setupCanvas(cv){
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const h=CH[cv.id]||300;
+  const w=Math.max(280,Math.round(cv.clientWidth));
+  const W=Math.round(w*dpr), H=Math.round(h*dpr);
+  if (cv.width!==W)  cv.width=W;                 /* Only touch attribute if it actually changed */
+  if (cv.height!==H) cv.height=H;
+  const ctx=cv.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  return {ctx,w,h};
+}
+function niceMax(v){
+  if (v<=0) return 1;
+  const p=Math.pow(10,Math.floor(Math.log10(v))), n=v/p;
+  const s=n<=1?1:n<=1.5?1.5:n<=2?2:n<=2.5?2.5:n<=3?3:n<=4?4:n<=5?5:n<=6?6:n<=8?8:10;
+  return s*p;
+}
+function axes(ctx,w,h,pad,xmax,ymax,xlab,ylab,y2max,y2lab){
+  const X=q=>pad.l+(q/xmax)*(w-pad.l-pad.r);
+  const Y=v=>h-pad.b-(v/ymax)*(h-pad.t-pad.b);
+  ctx.font='11px "Roboto Mono", monospace';
+  ctx.strokeStyle="#E2EAEF"; ctx.lineWidth=1;
+  for (let i=0;i<=10;i++){
+    const gx=X(xmax*i/10), gy=Y(ymax*i/10);
+    ctx.beginPath(); ctx.moveTo(gx,pad.t); ctx.lineTo(gx,h-pad.b); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(pad.l,gy); ctx.lineTo(w-pad.r,gy); ctx.stroke();
+  }
+  ctx.strokeStyle="#8C9FAD"; ctx.lineWidth=1.2;
+  ctx.beginPath(); ctx.moveTo(pad.l,pad.t); ctx.lineTo(pad.l,h-pad.b); ctx.lineTo(w-pad.r,h-pad.b); ctx.stroke();
+  ctx.fillStyle="#5D7488"; ctx.textAlign="center"; ctx.textBaseline="top";
+  for (let i=0;i<=5;i++){ const v=xmax*i/5; ctx.fillText(v>=100?v.toFixed(0):v.toFixed(1),X(v),h-pad.b+6); }
+  ctx.textAlign="right"; ctx.textBaseline="middle";
+  for (let i=0;i<=5;i++){ const v=ymax*i/5; ctx.fillText(v>=100?v.toFixed(0):v.toFixed(1),pad.l-6,Y(v)); }
+  ctx.textAlign="center"; ctx.textBaseline="bottom";
+  ctx.font='11px "Noto Sans Arabic", sans-serif';
+  ctx.fillText(xlab,(pad.l+w-pad.r)/2,h-4);
+  ctx.save(); ctx.translate(12,(pad.t+h-pad.b)/2); ctx.rotate(-Math.PI/2); ctx.fillText(ylab,0,0); ctx.restore();
+  let Y2=null;
+  if (y2max){
+    Y2=v=>h-pad.b-(v/y2max)*(h-pad.t-pad.b);
+    ctx.strokeStyle="#8C9FAD"; ctx.beginPath(); ctx.moveTo(w-pad.r,pad.t); ctx.lineTo(w-pad.r,h-pad.b); ctx.stroke();
+    ctx.fillStyle="#188038"; ctx.textAlign="left"; ctx.textBaseline="middle";
+    ctx.font='11px "Roboto Mono", monospace';
+    for (let i=0;i<=5;i++){ const v=y2max*i/5; ctx.fillText(v.toFixed(0),w-pad.r+6,Y2(v)); }
+    ctx.save(); ctx.translate(w-12,(pad.t+h-pad.b)/2); ctx.rotate(-Math.PI/2);
+    ctx.textAlign="center"; ctx.textBaseline="top";
+    ctx.font='11px "Noto Sans Arabic", sans-serif'; ctx.fillText(y2lab,0,0); ctx.restore();
+  }
+  return {X,Y,Y2};
+}
+function line(ctx,pts,color,width=2,dash=null){
+  if (!pts.length) return;
+  ctx.save(); ctx.strokeStyle=color; ctx.lineWidth=width; ctx.lineJoin="round";
+  if (dash) ctx.setLineDash(dash);
+  ctx.beginPath(); pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.stroke(); ctx.restore();
+}
+let MAIN=null;
+function drawCharts(R){
+  const Qmax=chartQmax(R);
+  // ── Main chart
+  const {ctx,w,h}=setupCanvas($("#mainChart"));
+  const pad={l:46,r:46,t:16,b:34};
+  let hmax=0;
+  for (let i=0;i<=60;i++){ const q=Qmax*i/60; hmax=Math.max(hmax,R.sys.H(q)); }
+  if (R.mode==="dyn") for (let i=0;i<=60;i++){ const q=R.Qmin+(R.Qmax-R.Qmin)*i/60; hmax=Math.max(hmax,R.Hp(q)); }
+  const ymax=niceMax(hmax*1.12), xmax=niceMax(Qmax);
+  const e2=niceMax(R.mode==="dyn"&&isFinite(R.etaBep)?Math.max(R.etaBep*1.15,50):100);
+  const A=axes(ctx,w,h,pad,xmax,ymax,"Flow Q  (m³/h)","Head H  (m)",R.mode==="dyn"?e2:null,"Efficiency η (%)");
+
+  // POR band
+  if (R.mode==="dyn"&&isFinite(R.Qbep)){
+    const x1=A.X(Math.max(0,R.Qbep*0.7)), x2=A.X(Math.min(xmax,R.Qbep*1.2));
+    ctx.fillStyle="rgba(159,180,194,0.16)"; ctx.fillRect(x1,pad.t,x2-x1,h-pad.t-pad.b);
+    ctx.strokeStyle="rgba(159,180,194,0.6)"; ctx.setLineDash([3,3]);
+    ctx.strokeRect(x1,pad.t,x2-x1,h-pad.t-pad.b); ctx.setLineDash([]);
+  }
+  // System curve
+  const sysPts=[]; for(let i=0;i<=120;i++){const q=xmax*i/120; sysPts.push([A.X(q),A.Y(R.sys.H(q))]);}
+  line(ctx,sysPts,"#d93025",2.2);
+  // Static-head line
+  line(ctx,[[A.X(0),A.Y(R.sys.Hstat)],[A.X(xmax),A.Y(R.sys.Hstat)]],"#C98FA2",1.2,[5,4]);
+  ctx.fillStyle="#d93025"; ctx.font='10px "Noto Sans Arabic",sans-serif'; ctx.textAlign="left"; ctx.textBaseline="bottom";
+  ctx.fillText("Static "+fmt(R.sys.Hstat,1)+" m",A.X(xmax*0.02),A.Y(R.sys.Hstat)-3);
+
+  if (R.mode==="dyn"){
+    const pp=[],ee=[];
+    for(let i=0;i<=120;i++){
+      const q=R.Qmin+(R.Qmax-R.Qmin)*i/120;
+      pp.push([A.X(q),A.Y(R.Hp(q))]);
+      if (isFinite(R.Ef(q))) ee.push([A.X(q),A.Y2(Math.max(0,R.Ef(q)))]);
+    }
+    line(ctx,pp,"#1a73e8",2.6);
+    line(ctx,ee,"#188038",1.8,[6,3]);
+    // Datasheet points
+    ctx.fillStyle="#1a73e8";
+    R.pts.forEach(p=>{ ctx.beginPath(); ctx.arc(A.X(p.q),A.Y(p.h),3,0,7); ctx.fill(); });
+    if (isFinite(R.Qbep)){
+      ctx.strokeStyle="#188038"; ctx.lineWidth=1.4;
+      ctx.beginPath(); ctx.arc(A.X(R.Qbep),A.Y2(R.etaBep),5,0,7); ctx.stroke();
+      ctx.fillStyle="#188038"; ctx.textAlign="center"; ctx.textBaseline="bottom";
+      ctx.fillText("BEP",A.X(R.Qbep),A.Y2(R.etaBep)-8);
+    }
+  } else {
+    // Nearly vertical flow line for PD pump
+    line(ctx,[[A.X(R.Qop),A.Y(0)],[A.X(R.Qop*0.985),A.Y(ymax)]],"#1a73e8",2.6);
+  }
+  // Required flow
+  line(ctx,[[A.X(R.Qreq),pad.t],[A.X(R.Qreq),h-pad.b]],"#8C9FAD",1.2,[4,4]);
+  ctx.fillStyle="#5D7488"; ctx.textAlign="center"; ctx.textBaseline="top";
+  ctx.fillText("Q Required",A.X(R.Qreq),pad.t+2);
+
+  // Duty point — Stamp / badge
+  if (isFinite(R.Qop)&&isFinite(R.Hop)){
+    const px=A.X(R.Qop), py=A.Y(R.Hop);
+    ctx.strokeStyle="#f9ab00"; ctx.lineWidth=1;
+    ctx.setLineDash([2,3]);
+    ctx.beginPath(); ctx.moveTo(pad.l,py); ctx.lineTo(px,py); ctx.moveTo(px,h-pad.b); ctx.lineTo(px,py); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.lineWidth=2; ctx.beginPath(); ctx.arc(px,py,7,0,7); ctx.stroke();
+    ctx.fillStyle="#f9ab00"; ctx.beginPath(); ctx.arc(px,py,2.6,0,7); ctx.fill();
+    const lbl=`${fmt(R.Qop,1)} m³/h · ${fmt(R.Hop,1)} m`;
+    ctx.font='600 11px "Roboto Mono", monospace';
+    const tw=ctx.measureText(lbl).width+12;
+    let bx=px+10; if (bx+tw>w-pad.r) bx=px-10-tw;
+    ctx.fillStyle="#10222E"; ctx.fillRect(bx,py-22,tw,18);
+    ctx.fillStyle="#fff"; ctx.textAlign="left"; ctx.textBaseline="middle";
+    ctx.fillText(lbl,bx+6,py-13);
+  }
+  MAIN={R,A,pad,w,h,xmax};
+
+  // ── NPSH chart
+  const c2=setupCanvas($("#npshChart"));
+  const pad2={l:46,r:16,t:14,b:32};
+  let nmax=0;
+  for(let i=0;i<=40;i++){ const q=xmax*i/40; nmax=Math.max(nmax,npshAvailable(R.sys,q)); }
+  if (R.mode==="dyn"&&R.Np) for(let i=0;i<=40;i++){ const q=R.Qmin+(R.Qmax-R.Qmin)*i/40; const v=R.Np(q); if(isFinite(v)) nmax=Math.max(nmax,v); }
+  else nmax=Math.max(nmax,R.npshr||0);
+  const B=axes(c2.ctx,c2.w,c2.h,pad2,xmax,niceMax(Math.max(nmax*1.2,1)),"Flow Q  (m³/h)","NPSH  (m)");
+  const na=[]; for(let i=0;i<=120;i++){const q=xmax*i/120; na.push([B.X(q),B.Y(Math.max(0,npshAvailable(R.sys,q)))]);}
+  line(c2.ctx,na,"#0E7C7B",2.2);
+  if (R.mode==="dyn"&&R.Np){
+    const nr=[]; for(let i=0;i<=120;i++){const q=R.Qmin+(R.Qmax-R.Qmin)*i/120; const v=R.Np(q); if(isFinite(v)) nr.push([B.X(q),B.Y(Math.max(0,v))]);}
+    line(c2.ctx,nr,"#7c4dff",2.2);
+  } else if (isFinite(R.npshr)){
+    line(c2.ctx,[[B.X(0),B.Y(R.npshr)],[B.X(xmax),B.Y(R.npshr)]],"#7c4dff",2.2);
+  }
+  if (isFinite(R.Qop)&&isFinite(R.npsha)){
+    const px=B.X(R.Qop);
+    c2.ctx.strokeStyle="#f9ab00"; c2.ctx.lineWidth=1.4; c2.ctx.setLineDash([3,3]);
+    c2.ctx.beginPath(); c2.ctx.moveTo(px,pad2.t); c2.ctx.lineTo(px,c2.h-pad2.b); c2.ctx.stroke(); c2.ctx.setLineDash([]);
+    c2.ctx.fillStyle="#f9ab00";
+    c2.ctx.beginPath(); c2.ctx.arc(px,B.Y(Math.max(0,R.npsha)),4,0,7); c2.ctx.fill();
+    if (isFinite(R.npshr)){ c2.ctx.beginPath(); c2.ctx.arc(px,B.Y(Math.max(0,R.npshr)),4,0,7); c2.ctx.fill(); }
+  }
+}
+$("#mainChart").addEventListener("mousemove",e=>{
+  if (!MAIN) return;
+  const r=e.target.getBoundingClientRect();
+  const x=e.clientX-r.left;
+  const {R,pad,w,xmax}=MAIN;
+  const q=Math.max(0,Math.min(xmax,(x-pad.l)/(w-pad.l-pad.r)*xmax));
+  let s=`Q = ${fmt(q,1)} m³/h   |   H(system) = ${fmt(R.sys.H(q),2)} m`;
+  if (R.mode==="dyn"&&q>=R.Qmin&&q<=R.Qmax){
+    s+=`   |   H(pump) = ${fmt(R.Hp(q),2)} m`;
+    if (isFinite(R.Ef(q))) s+=`   |   eta = ${fmt(R.Ef(q),1)} %`;
+    if (isFinite(R.Np(q))) s+=`   |   NPSHr = ${fmt(R.Np(q),2)} m`;
+  }
+  s+=`   |   NPSHa = ${fmt(npshAvailable(R.sys,q),2)} m`;
+  $("#readout").textContent=s;
+});
+
+/* ─────────── Save / load ─────────── */
+function snapshot(){
+  const o={v:1,fields:{},pipes:[],fits:[],curve:[],mode:$("#pumpMode .on").dataset.mode};
+  $$("input,select").forEach(e=>{ if(e.id) o.fields[e.id]=e.value; });
+  $$("#pipeTbl tbody tr").forEach(tr=>o.pipes.push({
+    side:tr.querySelector(".p-side").value,lbl:tr.querySelector(".p-lbl").value,
+    L:+tr.querySelector(".p-L").value,D:+tr.querySelector(".p-D").value,
+    orient:tr.querySelector(".p-orient")?.value||"h",
+    ang:+(tr.querySelector(".p-ang")?.value||0),
+    mat:+tr.querySelector(".p-mat").value,eps:+tr.querySelector(".p-eps").value}));
+  $$("#fitTbl tbody tr").forEach(tr=>o.fits.push({
+    pipe:+tr.querySelector(".f-pipe").value,type:+tr.querySelector(".f-type").value,
+    n:+tr.querySelector(".f-n").value,k:+tr.querySelector(".f-k").value}));
+  $$("#curveTbl tbody tr").forEach(tr=>o.curve.push({
+    q:tr.querySelector(".c-q").value,h:tr.querySelector(".c-h").value,
+    e:tr.querySelector(".c-e").value,np:tr.querySelector(".c-npsh").value,p:tr.querySelector(".c-p").value}));
+  return o;
+}
+function restore(o){
+  $("#pipeTbl tbody").innerHTML=""; $("#fitTbl tbody").innerHTML=""; $("#curveTbl tbody").innerHTML="";
+  (o.pipes||[]).forEach(addPipeRow);
+  (o.fits||[]).forEach(addFitRow);
+  (o.curve||[]).forEach(addCurveRow);
+  Object.entries(o.fields||{}).forEach(([k,v])=>{ const e=document.getElementById(k); if(e&&!e.classList.contains("p-side")) e.value=v; });
+  setMode(o.mode||"dyn");
+  $("#npshaManual").disabled = $("#npshMode").value!=="manual";
+}
+function setMode(m){
+  $$("#pumpMode button").forEach(b=>b.classList.toggle("on",b.dataset.mode===m));
+  $("#dynBlock").classList.toggle("hidden",m!=="dyn");
+  $("#pdBlock").classList.toggle("hidden",m!=="pd");
+}
+
+/* ─────────── Demo data ─────────── */
+const DEMO={
+  v:1,mode:"dyn",
+  fields:{fluidPreset:"0",rho:"998.2",nu:"1.004",pv:"0.0234",patm:"1.013",temp:"20",
+    Qreq:"120",zs:"-2.5",zd:"30",ps:"0",pd:"1",pReqOut:"",
+    npshMode:"calc",npshaManual:"7.5",npshMargin:"0.6",
+    pModel:"KSB Etanorm 080-065-200",rpm:"2950",stages:"1",suctionType:"1",orient:"h",
+    impD:"219",motEff:"93",pBearing:"6306 / 3306 A",mBearing:"6309 C3",degH:"3",
+    pdDisp:"0.68",pdVol:"92",pdEff:"78",pdPmax:"16",pdType:"screw",pdNpshr:"3"},
+  pipes:[
+    {side:"s",lbl:"Tank to pump",L:12,D:200,orient:"h",ang:0,mat:0,eps:0.045},
+    {side:"d",lbl:"Main discharge",L:145,D:150,orient:"h",ang:0,mat:0,eps:0.045},
+    {side:"d",lbl:"Riser to roof tank",L:32,D:150,orient:"up",ang:90,mat:0,eps:0.045}
+  ],
+  fits:[
+    {pipe:0,type:15,n:1,k:0.5},{pipe:0,type:0,n:2,k:0.75},{pipe:0,type:6,n:1,k:0.17},
+    {pipe:0,type:14,n:1,k:2.0},{pipe:0,type:18,n:1,k:0.2},
+    {pipe:1,type:19,n:1,k:0.3},{pipe:1,type:11,n:1,k:2.0},{pipe:1,type:6,n:2,k:0.17},
+    {pipe:1,type:0,n:6,k:0.75},{pipe:1,type:2,n:4,k:0.35},{pipe:1,type:4,n:2,k:0.4},
+    {pipe:2,type:0,n:3,k:0.75},{pipe:2,type:17,n:1,k:1.0},{pipe:2,type:10,n:1,k:0.6}
+  ],
+  curve:[
+    {q:0,h:62,e:0,np:2.4,p:""},{q:30,h:61.2,e:38,np:2.5,p:""},{q:60,h:59,e:60,np:2.9,p:""},
+    {q:90,h:55.5,e:71,np:3.7,p:""},{q:120,h:50,e:75.5,np:5.2,p:""},{q:150,h:42.5,e:73,np:7.4,p:""},
+    {q:180,h:32,e:64,np:10.5,p:""}
+  ]
+};
+
+/* ═══════════════════════════════════════════════
+   Model library · PDF import · curve digitising
+   ═══════════════════════════════════════════════ */
+
+const BRANDS={
+  grundfos:{n:"Grundfos",tool:"Grundfos Product Center",url:"https://product-selection.grundfos.com/"},
+  ksb:{n:"KSB",tool:"KSB EasySelect",url:"https://products.ksb.com/global/product-configurators/easyselect/"},
+  ebara:{n:"Ebara",tool:"Ebara ezFinder",url:"https://ezfinder.ebara.com/"},
+  lowara:{n:"Lowara (Xylem)",tool:"Xylem online tools",url:"https://www.xylem.com/"},
+  wilo:{n:"Wilo",tool:"Wilo Select",url:"https://www.wilo.com/"},
+  flowserve:{n:"Flowserve",tool:"Official site",url:"https://www.flowserve.com/"},
+  goulds:{n:"ITT Goulds",tool:"Official site",url:"https://www.gouldspumps.com/"},
+  ruhr:{n:"Ruhrpumpen",tool:"Official site",url:"https://www.ruhrpumpen.com/"},
+  calpeda:{n:"Calpeda",tool:"Official site",url:"https://www.calpeda.com/"},
+  dab:{n:"DAB Pumps",tool:"Official site",url:"https://www.dabpumps.com/"},
+  cnp:{n:"CNP",tool:"Official site",url:"https://www.cnppumps.com/"},
+  weir:{n:"Weir — Warman",tool:"Official site",url:"https://www.global.weir/brands/warman/"},
+  netzsch:{n:"NETZSCH",tool:"Official site",url:"https://www.netzsch.com/"},
+  seepex:{n:"SEEPEX",tool:"Official site",url:"https://www.seepex.com/"},
+  viking:{n:"Viking Pump",tool:"Official site",url:"https://www.vikingpump.com/"},
+  alfa:{n:"Alfa Laval",tool:"Official site",url:"https://www.alfalaval.com/"},
+  prominent:{n:"ProMinent",tool:"Official site",url:"https://www.prominent.com/"},
+  seko:{n:"SEKO",tool:"Official site",url:"https://www.seko.com/"},
+  sulzer:{n:"Sulzer",tool:"Official site",url:"https://www.sulzer.com/"}
+};
+
+/* cls: radial / multi / mixed / axial / recip / rotary
+   Ranges are approximate from manufacturer catalogues — for guidance only */
+const LIBRARY=[
+ // ── Grundfos
+ {b:"grundfos",s:"NB / NBG",fam:"dyn",cls:"radial",t:"Horizontal end-suction, EN 733 / ISO 2858, single-stage",q:"up to ~1300",h:"up to ~160",rpm:"1450 / 2900",d:"General-duty pump: cooling, water supply, HVAC, industry. Volute casing, end suction, back pull-out."},
+ {b:"grundfos",s:"NK / NKG",fam:"dyn",cls:"radial",t:"End-suction ISO 2858 / ISO 5199, industrial service",q:"up to ~1300",h:"up to ~160",rpm:"1450 / 2900",d:"Heavier NB variant with wider material and seal options for chemical and industrial duty."},
+ {b:"grundfos",s:"CR / CRN / CRE",fam:"dyn",cls:"multi",t:"Vertical multistage",q:"up to ~180",h:"up to ~330",rpm:"2900 / variable",d:"Industry standard for boosting, RO plants and wash systems. Relatively low NPSHr and small footprint."},
+ {b:"grundfos",s:"TP / TPE",fam:"dyn",cls:"radial",t:"In-line single-stage",q:"up to ~1200",h:"up to ~160",rpm:"1450 / 2900 / variable",d:"Mounts directly in the pipe without a baseplate; common in heating and cooling. E version has integrated VFD."},
+ {b:"grundfos",s:"SP",fam:"dyn",cls:"multi",t:"Submersible borehole multistage",q:"up to ~470",h:"up to ~670",rpm:"2900",d:"Groundwater wells, stainless steel; axial load taken by the submersible motor thrust bearing."},
+ {b:"grundfos",s:"DDA / DDC / SMART Digital",fam:"pd",cls:"recip",t:"Solenoid-driven diaphragm dosing",q:"L/h",h:"up to ~16 bar",rpm:"—",d:"Digital dosing pumps with high accuracy and stroke control, air detection and line-block sensing."},
+ // ── KSB
+ {b:"ksb",s:"Etanorm",fam:"dyn",cls:"radial",t:"End-suction EN 733, single-stage",q:"up to ~1900",h:"up to ~160",rpm:"1450 / 2900",d:"Industrial reference for standard water pumps: supply, cooling, fire, process."},
+ {b:"ksb",s:"Etabloc",fam:"dyn",cls:"radial",t:"Close-coupled end-suction",q:"up to ~700",h:"up to ~100",rpm:"1450 / 2900",d:"Same hydraulics as Etanorm without baseplate and coupling — less space and cost."},
+ {b:"ksb",s:"Etaline",fam:"dyn",cls:"radial",t:"Vertical in-line",q:"up to ~1400",h:"up to ~100",rpm:"1450 / 2900",d:"Pipe-mounted installation for heating, cooling and service-water loops."},
+ {b:"ksb",s:"Multitec",fam:"dyn",cls:"multi",t:"Ring-section multistage",q:"up to ~850",h:"up to ~63 bar",rpm:"1450 / 2900",d:"High pressure: boiler feed, RO, long-distance water transfer."},
+ {b:"ksb",s:"Omega",fam:"dyn",cls:"radial",t:"Axially split, double suction",q:"very large flows",h:"up to ~250",h2:1,rpm:"960 / 1450",d:"Double suction nearly cancels axial thrust — water works and power plants. Top dismantling without disturbing the piping."},
+ {b:"ksb",s:"Amarex / Sewatec",fam:"dyn",cls:"mixed",t:"Sewage — submersible or dry",q:"wide",h:"medium",rpm:"960 / 1450",d:"Channel, vortex or cutter impellers for solids- and fibre-laden fluids."},
+ // ── Ebara
+ {b:"ebara",s:"3M / 3D",fam:"dyn",cls:"radial",t:"End-suction EN 733, SS 304, monobloc",q:"up to ~72",h:"up to ~70",rpm:"1450 / 2900",d:"Motors 0.37–15 kW, working pressure to 10 bar. Common for boosting and light industry."},
+ {b:"ebara",s:"GS / GSD",fam:"dyn",cls:"radial",t:"End-suction EN 733 / ISO 2858, cast iron",q:"up to ~1400",h:"up to ~150",rpm:"1450 / 2900",d:"DN 32 to DN 200, multiple materials and replaceable bronze wear rings."},
+ {b:"ebara",s:"EVM / EVMS",fam:"dyn",cls:"multi",t:"Vertical multistage stainless",q:"up to ~130",h:"up to ~250",rpm:"2900",d:"Direct competitor to CR — boosting, water treatment and fire systems."},
+ {b:"ebara",s:"DW / DL / Best",fam:"dyn",cls:"mixed",t:"Submersible drainage/sewage",q:"wide",h:"low–medium",rpm:"1450 / 2900",d:"Wastewater and grey water; open or vortex impellers."},
+ // ── Lowara / Xylem
+ {b:"lowara",s:"e-NSC",fam:"dyn",cls:"radial",t:"End-suction EN 733, cast iron",q:"up to ~1200",h:"up to ~160",rpm:"1450 / 2900",d:"Impellers balanced to ISO 1940 G6.3 and trimmable to the required duty point."},
+ {b:"lowara",s:"e-LNE",fam:"dyn",cls:"radial",t:"In-line",q:"up to ~1200",h:"up to ~100",rpm:"1450 / 2900",d:"Direct pipe mounting for HVAC circuits."},
+ {b:"lowara",s:"e-SV",fam:"dyn",cls:"multi",t:"Vertical multistage stainless",q:"up to ~160",h:"up to ~330",rpm:"2900",d:"Boosting, RO, industrial wash — 304 and 316 versions."},
+ {b:"lowara",s:"e-HM",fam:"dyn",cls:"multi",t:"Horizontal multistage stainless",q:"up to ~24",h:"up to ~90",rpm:"2900",d:"Small applications and domestic/commercial boosting."},
+ {b:"lowara",s:"e-MP",fam:"dyn",cls:"multi",t:"High-pressure ring multistage",q:"up to ~600",h:"up to ~630",rpm:"1450 / 2900",d:"Horizontal or vertical; materials from cast iron to super duplex; power to ~1250 kW class."},
+ // ── ProMinent
+ {b:"prominent",s:"gamma/ X · gamma/ XL",fam:"pd",cls:"recip",t:"Solenoid diaphragm dosing",q:"L/h",h:"Dosing pressures",rpm:"—",d:"Integrated pressure measurement and process control — compensates gas bubbles and pressure swings."},
+ {b:"prominent",s:"Sigma/ 1 · /2 · /3",fam:"pd",cls:"recip",t:"Motor-driven diaphragm dosing",q:"Larger capacities",h:"up to tens of bar",rpm:"—",d:"Larger continuous dosing with diaphragm-rupture sensor and relief."},
+ {b:"prominent",s:"delta · Vario · Beta",fam:"pd",cls:"recip",t:"Diaphragm dosing family",q:"small–medium",h:"—",rpm:"—",d:"Standard dosing families for water treatment and disinfection."},
+ {b:"prominent",s:"Orlita MH",fam:"pd",cls:"recip",t:"Hydraulic diaphragm, high pressure",q:"small",h:"very high pressures",rpm:"—",d:"Oil-hydraulic diaphragm drive for severe service and very high pressures."},
+ // ── SEKO
+ {b:"seko",s:"Kompact AML / AMM / AMC",fam:"pd",cls:"recip",t:"Solenoid diaphragm dosing",q:"L/h",h:"—",rpm:"—",d:"IP65 body, PVDF-T head, PTFE diaphragm, ceramic ball valves — constant or proportional dosing."},
+ {b:"seko",s:"Tekna EVO",fam:"pd",cls:"recip",t:"Digital diaphragm dosing",q:"L/h",h:"—",rpm:"—",d:"APG/AKL variants with digital stroke control for water treatment and pools."},
+ {b:"seko",s:"MS1",fam:"pd",cls:"recip",t:"Motor-driven mechanical diaphragm",q:"~5.5–500 L/h",h:"—",rpm:"—",d:"Larger continuous dosing with mechanical stroke adjustment."},
+ // ── Sulzer
+ {b:"sulzer",s:"AHLSTAR APP / APT",fam:"dyn",cls:"radial",t:"End-suction process, ISO 5199",q:"wide",h:"up to ~200",rpm:"1450 / 2900",d:"Process pump for pulp & paper and chemicals; handles solids- and gas-laden liquids."},
+ {b:"sulzer",s:"SNS / ZPP",fam:"dyn",cls:"radial",t:"Axially split double-suction",q:"very large",h:"medium–high",rpm:"740 / 990 / 1450",d:"Water works, irrigation and cooling water — axial thrust balanced by double suction."},
+ {b:"sulzer",s:"MC / MBN",fam:"dyn",cls:"multi",t:"Ring-section multistage",q:"medium",h:"very high",rpm:"2900 / 3600",d:"Boiler feed and water injection — sleeve bearings and tilting-pad thrust on large sizes."},
+ {b:"sulzer",s:"ABS XFP / XRW",fam:"dyn",cls:"mixed",t:"Submersible sewage",q:"wide",h:"low–medium",rpm:"960 / 1450",d:"Contrablock impellers for fibre- and wipe-laden wastewater."}
+];
+
+/* Typical curve shape by class — H/Hbep = h0 − (h0−1)·x^n */
+const SHAPES={
+  radial:{h0:1.20,n:2.20,eL:1.25,eR:1.65,npA:0.30},
+  multi :{h0:1.16,n:2.35,eL:1.30,eR:1.70,npA:0.35},
+  mixed :{h0:1.45,n:1.80,eL:1.15,eR:1.55,npA:0.30},
+  axial :{h0:2.10,n:1.50,eL:1.05,eR:1.45,npA:0.25}
+};
+function genCurve(cls,Qb,Hb,Eb,Nb){
+  const s=SHAPES[cls]||SHAPES.radial, out=[];
+  for (let i=0;i<=8;i++){
+    const x=1.35*i/8;
+    const h=Hb*(s.h0-(s.h0-1)*Math.pow(x,s.n));
+    const k=x<=1?s.eL:s.eR;
+    const e=Math.max(0,Eb*(1-k*Math.pow(x-1,2)));
+    const np=Nb*(s.npA+(1-s.npA)*Math.pow(x,2.5));
+    out.push({q:+(Qb*x).toFixed(2),h:+h.toFixed(2),e:+e.toFixed(1),np:+np.toFixed(2)});
+  }
+  return out;
+}
+
+/* ─── Additional series for broader coverage ─── */
+LIBRARY.push(
+ {b:"grundfos",s:"CM",fam:"dyn",cls:"multi",t:"Compact horizontal multistage",q:"up to ~40",h:"up to ~120",rpm:"2900",d:"Compact booster and transfer pump — naming: nominal flow × stages."},
+ {b:"grundfos",s:"CH / CHN",fam:"dyn",cls:"multi",t:"Small horizontal multistage",q:"up to ~13",h:"up to ~55",rpm:"2900",d:"Domestic and light industrial supply — CHN with stainless wetted parts."},
+ {b:"grundfos",s:"MTR / MTS",fam:"dyn",cls:"multi",t:"Partly submerged multistage for coolant",q:"up to ~120",h:"up to ~200",rpm:"2900",d:"Machine-tool coolant and cutting fluids; casing immersed in the tank."},
+ {b:"ksb",s:"Movitec",fam:"dyn",cls:"multi",t:"Vertical multistage stainless",q:"up to ~130",h:"up to ~250",rpm:"2900",d:"Boosting, water treatment and wash — competitor to CR and e-SV."},
+ {b:"ksb",s:"MegaCPK",fam:"dyn",cls:"radial",t:"End-suction process ISO 2858 / ISO 5199",q:"up to ~1200",h:"up to ~240",rpm:"1450 / 2900",d:"Chemical and process pump with advanced materials and seals."},
+ {b:"ebara",s:"CDX / 2CDX",fam:"dyn",cls:"radial",t:"Small stainless end-suction",q:"up to ~30",h:"up to ~60",rpm:"2900",d:"Small pumps for domestic, commercial and boosting duty."},
+ {b:"ebara",s:"MD / MMD",fam:"dyn",cls:"multi",t:"Horizontal multistage",q:"up to ~40",h:"up to ~120",rpm:"2900",d:"Small to medium boosting applications."},
+ {b:"lowara",s:"FH / FHE",fam:"dyn",cls:"radial",t:"End-suction EN 733 cast iron",q:"up to ~800",h:"up to ~100",rpm:"1450 / 2900",d:"Economy standard line for service water, irrigation and HVAC."},
+ {b:"prominent",s:"Beta",fam:"pd",cls:"recip",t:"Solenoid diaphragm dosing",q:"L/h",h:"—",rpm:"—",d:"Economy dosing pump with manual stroke frequency and length."},
+ {b:"prominent",s:"delta",fam:"pd",cls:"recip",t:"Solenoid diaphragm — profile control",q:"L/h",h:"—",rpm:"—",d:"Linear drive with digital stroke-shape control to reduce pulsation."},
+ {b:"prominent",s:"Vario",fam:"pd",cls:"recip",t:"Motor-driven diaphragm",q:"L/h",h:"—",rpm:"—",d:"Continuous dosing with motor and mechanical stroke adjustment."},
+ {b:"prominent",s:"Makro TZ",fam:"pd",cls:"recip",t:"Hydraulic multi-head diaphragm",q:"large capacities",h:"high pressures",rpm:"—",d:"Large continuous industrial dosing at high pressure."},
+ {b:"seko",s:"Tekna AKS",fam:"pd",cls:"recip",t:"Analogue diaphragm dosing",q:"L/h",h:"—",rpm:"—",d:"Analogue signal control for water treatment."},
+ {b:"seko",s:"Tekna TPG",fam:"pd",cls:"recip",t:"Digital solenoid diaphragm",q:"L/h",h:"—",rpm:"—",d:"Full digital dosing modes and display."},
+ {b:"seko",s:"Spring",fam:"pd",cls:"recip",t:"Motor-driven diaphragm",q:"L/h",h:"—",rpm:"—",d:"Medium continuous dosing."},
+ {b:"seko",s:"Duotek",fam:"pd",cls:"recip",t:"Twin-head diaphragm",q:"L/h",h:"—",rpm:"—",d:"Two heads for dual or double dosing."},
+ {b:"seko",s:"Invikta",fam:"pd",cls:"recip",t:"Large motor-driven diaphragm",q:"L/h",h:"—",rpm:"—",d:"Higher continuous industrial dosing with stroke control."},
+ {b:"sulzer",s:"AHLSTAR APT",fam:"dyn",cls:"radial",t:"End-suction process — open impeller",q:"wide",h:"up to ~200",rpm:"1450 / 2900",d:"Solids, fibres and gas; adjustable open impeller."},
+ {b:"sulzer",s:"MBN",fam:"dyn",cls:"multi",t:"Ring-section multistage",q:"medium",h:"high",rpm:"1450 / 2900",d:"Long-distance water supply and high pressure."}
+);
+LIBRARY.push(
+ // ── Wilo
+ {b:"wilo",s:"Wilo-Norm NL",fam:"dyn",cls:"radial",t:"End-suction EN 733 on baseplate",q:"up to ~1200",h:"up to ~160",rpm:"1450 / 2900",d:"Wilo standard building and industry pump: cooling, heating, service water."},
+ {b:"wilo",s:"Wilo-Norm BL",fam:"dyn",cls:"radial",t:"Close-coupled end-suction EN 733",q:"up to ~800",h:"up to ~140",rpm:"1450 / 2900",d:"Monobloc version — saves space and cost."},
+ {b:"wilo",s:"Wilo-CronoLine IL",fam:"dyn",cls:"radial",t:"In-line single-stage",q:"up to ~1100",h:"up to ~100",rpm:"1450 / 2900",d:"Direct pipe mount for HVAC loops."},
+ {b:"wilo",s:"Wilo-CronoTwin DL",fam:"dyn",cls:"radial",t:"Twin in-line",q:"up to ~1100",h:"up to ~100",rpm:"1450 / 2900",d:"Two pumps in one casing for duty/standby or alternating operation."},
+ {b:"wilo",s:"Wilo-Helix V",fam:"dyn",cls:"multi",t:"Vertical multistage stainless",q:"up to ~110",h:"up to ~280",rpm:"2900",d:"Boosting and water treatment — laser-welded hydraulics."},
+ {b:"wilo",s:"Wilo-Multivert MVI",fam:"dyn",cls:"multi",t:"Vertical multistage",q:"up to ~80",h:"up to ~250",rpm:"2900",d:"Compact systems and booster sets."},
+ {b:"wilo",s:"Wilo-Rexa",fam:"dyn",cls:"mixed",t:"Submersible sewage",q:"wide",h:"low–medium",rpm:"960 / 1450",d:"Channel and vortex impellers for wastewater."},
+ // ── Flowserve
+ {b:"flowserve",s:"Durco Mark 3",fam:"dyn",cls:"radial",t:"End-suction process ASME B73.1",q:"wide",h:"up to ~215",rpm:"1450–3500",d:"Leading ANSI chemical process pump — reverse vane impeller and rear clearance adjustment."},
+ {b:"flowserve",s:"Flowserve MSX",fam:"dyn",cls:"radial",t:"End-suction ASME B73.1 metallic",q:"wide",h:"up to ~200",rpm:"1450–3500",d:"ANSI line for general process and chemicals."},
+ {b:"flowserve",s:"Flowserve HPX",fam:"dyn",cls:"radial",t:"API 610 type OH2 process",q:"wide",h:"high",rpm:"2900 / 3500",d:"Oil & gas and refining — radially split casing, centreline mounted."},
+ {b:"flowserve",s:"Flowserve WIK / WDX",fam:"dyn",cls:"multi",t:"Ring-section multistage",q:"medium",h:"very high",rpm:"1450 / 2900",d:"Boiler feed, water injection and high pressure."},
+ {b:"flowserve",s:"Flowserve LNN",fam:"dyn",cls:"radial",t:"Axially split double-suction",q:"very large",h:"medium",rpm:"960 / 1450",d:"Water works, cooling water and irrigation."},
+ // ── ITT Goulds
+ {b:"goulds",s:"Goulds 3196",fam:"dyn",cls:"radial",t:"End-suction process ASME B73.1",q:"wide",h:"up to ~220",rpm:"1450–3500",d:"Long-standing US reference for ANSI process pumps."},
+ {b:"goulds",s:"Goulds 3796",fam:"dyn",cls:"radial",t:"Self-priming ASME B73.1",q:"medium",h:"medium",rpm:"1450–3500",d:"Self-priming — evacuates the suction line; useful when the tank is below the pump."},
+ {b:"goulds",s:"Goulds 3600 API",fam:"dyn",cls:"radial",t:"API 610 process",q:"wide",h:"high",rpm:"2900 / 3500",d:"Refining and petrochemicals to API 610."},
+ {b:"goulds",s:"Goulds 3410",fam:"dyn",cls:"radial",t:"Axially split double-suction",q:"very large",h:"medium",rpm:"960 / 1450",d:"Large flows in water, cooling and fire service."},
+ {b:"goulds",s:"Goulds VIT",fam:"dyn",cls:"mixed",t:"Vertical turbine multistage",q:"wide",h:"up to hundreds of m",rpm:"1180 / 1770",d:"Water wells and sumps — stacked bowls on a vertical shaft."},
+ // ── Ruhrpumpen
+ {b:"ruhr",s:"Ruhrpumpen CPP",fam:"dyn",cls:"radial",t:"End-suction process ANSI / ISO",q:"wide",h:"up to ~200",rpm:"1450–3500",d:"Chemical process pump in multiple materials."},
+ {b:"ruhr",s:"Ruhrpumpen RON / OHH",fam:"dyn",cls:"radial",t:"API 610 type OH2 process",q:"wide",h:"high",rpm:"2900 / 3500",d:"Oil & gas and power plants."},
+ {b:"ruhr",s:"Ruhrpumpen VTP",fam:"dyn",cls:"mixed",t:"Vertical turbine",q:"wide",h:"high",rpm:"1180 / 1770",d:"Wells, sumps and listed fire pumps."},
+ {b:"ruhr",s:"Ruhrpumpen HSN",fam:"dyn",cls:"radial",t:"Axially split double-suction",q:"very large",h:"medium",rpm:"960 / 1450",d:"Large-volume water transfer."},
+ // ── Calpeda
+ {b:"calpeda",s:"Calpeda NM / NMS",fam:"dyn",cls:"radial",t:"Close-coupled end-suction",q:"up to ~400",h:"up to ~100",rpm:"1450 / 2900",d:"General line for clean water, irrigation and boosting."},
+ {b:"calpeda",s:"Calpeda MXV",fam:"dyn",cls:"multi",t:"Vertical multistage stainless",q:"up to ~90",h:"up to ~200",rpm:"2900",d:"Booster sets and treatment."},
+ {b:"calpeda",s:"Calpeda MXH",fam:"dyn",cls:"multi",t:"Horizontal multistage stainless",q:"up to ~25",h:"up to ~90",rpm:"2900",d:"Compact domestic and commercial duty."},
+ {b:"calpeda",s:"Calpeda NR / NR4",fam:"dyn",cls:"radial",t:"In-line",q:"up to ~300",h:"up to ~90",rpm:"1450 / 2900",d:"Pipe-mounted HVAC circuits."},
+ // ── DAB
+ {b:"dab",s:"DAB KDN",fam:"dyn",cls:"radial",t:"End-suction EN 733",q:"up to ~700",h:"up to ~120",rpm:"1450 / 2900",d:"Buildings, light industry and fire service."},
+ {b:"dab",s:"DAB NKV",fam:"dyn",cls:"multi",t:"Vertical multistage stainless",q:"up to ~130",h:"up to ~250",rpm:"2900",d:"Boosting and treatment sets."},
+ {b:"dab",s:"DAB DPV",fam:"dyn",cls:"multi",t:"Vertical multistage",q:"up to ~90",h:"up to ~220",rpm:"2900",d:"Economy boosting line."},
+ {b:"dab",s:"DAB K / KLM",fam:"dyn",cls:"radial",t:"Small end-suction",q:"up to ~40",h:"up to ~50",rpm:"2900",d:"Small domestic and agricultural pumps."},
+ // ── CNP
+ {b:"cnp",s:"CNP NIS",fam:"dyn",cls:"radial",t:"End-suction EN 733",q:"up to ~1200",h:"up to ~150",rpm:"1450 / 2900",d:"Widely used economy line in the Gulf for water and HVAC."},
+ {b:"cnp",s:"CNP CDL / CDLF",fam:"dyn",cls:"multi",t:"Vertical multistage stainless",q:"up to ~150",h:"up to ~300",rpm:"2900",d:"Boosting, water treatment and RO."},
+ {b:"cnp",s:"CNP TD",fam:"dyn",cls:"radial",t:"In-line",q:"up to ~800",h:"up to ~100",rpm:"1450 / 2900",d:"Heating and cooling loops."},
+ {b:"cnp",s:"CNP SLS",fam:"dyn",cls:"radial",t:"Axially split double-suction",q:"large",h:"medium",rpm:"960 / 1450",d:"Water works and irrigation."},
+ // ── Weir / Warman (Slurry and abrasive mixtures)
+ {b:"weir",s:"Warman AH",fam:"dyn",cls:"radial",t:"Heavy-duty horizontal slurry",q:"very wide",h:"up to ~60 per stage",rpm:"300–1450",d:"Global reference for dense abrasive slurries — cyclone feed, flotation, tailings."},
+ {b:"weir",s:"Warman HH",fam:"dyn",cls:"radial",t:"High-head slurry",q:"wide",h:"high",rpm:"300–1200",d:"High pressure and long pumping distances."},
+ {b:"weir",s:"Warman M",fam:"dyn",cls:"radial",t:"Medium-duty slurry",q:"wide",h:"medium",rpm:"400–1450",d:"Sand, gravel and coal."},
+ {b:"weir",s:"Warman L",fam:"dyn",cls:"radial",t:"Rubber-lined slurry",q:"wide",h:"medium",rpm:"400–1450",d:"Rubber lining for fine abrasive particles."},
+ {b:"weir",s:"Warman MCR",fam:"dyn",cls:"radial",t:"Mill circuit slurry",q:"huge",h:"medium",rpm:"300–800",d:"Mill discharge with large particles."},
+ {b:"weir",s:"Warman WBH",fam:"dyn",cls:"radial",t:"Slurry with front liner adjustment",q:"wide",h:"medium–high",rpm:"300–1200",d:"Solid frame and in-operation liner adjustment to cut wear."},
+ {b:"weir",s:"Warman WGR",fam:"dyn",cls:"radial",t:"Sand and gravel",q:"wide",h:"medium",rpm:"400–1200",d:"Dedicated to sand and aggregate applications."},
+ // ── NETZSCH (Positive displacement)
+ {b:"netzsch",s:"NEMO NM",fam:"pd",cls:"rotary",t:"Progressive cavity",q:"wide",h:"6 bar per stage",rpm:"—",d:"Steady low-shear flow — sludge, high viscosity and large solids."},
+ {b:"netzsch",s:"TORNADO T2",fam:"pd",cls:"rotary",t:"Rotary lobe",q:"wide",h:"up to ~10 bar",rpm:"—",d:"Non-contacting lobes — sewage, sludge and shear-sensitive products; front access for service."},
+ {b:"netzsch",s:"NOTOS",fam:"pd",cls:"rotary",t:"Screw pump",q:"medium",h:"up to ~16 bar",rpm:"—",d:"Nearly pulse-free flow for oils, fuels and high viscosities."},
+ // ── SEEPEX
+ {b:"seepex",s:"SEEPEX BN",fam:"pd",cls:"rotary",t:"Progressive cavity — standard range",q:"wide",h:"6 bar per stage",rpm:"—",d:"Most common range for sludge, water treatment and food."},
+ {b:"seepex",s:"SEEPEX BTM / BTHE",fam:"pd",cls:"rotary",t:"Progressive cavity with feed hopper",q:"medium",h:"6 bar per stage",rpm:"—",d:"Very viscous feeds and dewatered cake."},
+ // ── Viking Pump
+ {b:"viking",s:"Viking Universal Seal",fam:"pd",cls:"rotary",t:"Internal gear",q:"wide",h:"up to ~14 bar",rpm:"—",d:"General range for oils, greases, solvents and medium/high viscosities."},
+ {b:"viking",s:"Viking Spur Gear",fam:"pd",cls:"rotary",t:"External spur gear",q:"small–medium",h:"up to ~10 bar",rpm:"—",d:"Simple and robust for clean oils."},
+ {b:"viking",s:"Viking Heavy Duty",fam:"pd",cls:"rotary",t:"Heavy-duty internal gear",q:"wide",h:"up to ~17 bar",rpm:"—",d:"External bearings and stronger shafts for severe duty and asphalt."},
+ {b:"viking",s:"Viking Sanitary",fam:"pd",cls:"rotary",t:"Sanitary gear",q:"small–medium",h:"up to ~10 bar",rpm:"—",d:"Food and pharma — cleanable surfaces."},
+ {b:"viking",s:"Viking Motor Speed",fam:"pd",cls:"rotary",t:"Internal gear at motor speed",q:"small",h:"up to ~10 bar",rpm:"—",d:"Direct-coupled to ~1450 rpm motor without a reducer."},
+ // ── Alfa Laval
+ {b:"alfa",s:"Alfa Laval LKH",fam:"dyn",cls:"radial",t:"Sanitary centrifugal",q:"up to ~500",h:"up to ~120",rpm:"1450 / 2900",d:"Dairy, beverage and pharma — smooth CIP-cleanable surfaces."},
+ {b:"alfa",s:"Alfa Laval LKH Prime",fam:"dyn",cls:"radial",t:"Sanitary self-priming",q:"medium",h:"medium",rpm:"1450 / 2900",d:"Handles air and CIP without a water ring."},
+ {b:"alfa",s:"Alfa Laval SolidC",fam:"dyn",cls:"radial",t:"Economy sanitary centrifugal",q:"medium",h:"medium",rpm:"1450 / 2900",d:"Simplified hygienic line for general food-plant service."},
+ {b:"alfa",s:"Alfa Laval SRU",fam:"pd",cls:"rotary",t:"Sanitary rotary lobe",q:"medium",h:"up to ~15 bar",rpm:"—",d:"Viscous and shear-sensitive products with minimal damage."},
+ {b:"alfa",s:"Alfa Laval SX",fam:"pd",cls:"rotary",t:"Ultra-hygienic rotary lobe",q:"medium",h:"up to ~15 bar",rpm:"—",d:"Designed for full cleanability and strict hygienic certifications."},
+ {b:"alfa",s:"Alfa Laval OS",fam:"pd",cls:"rotary",t:"Twin-screw",q:"medium",h:"up to ~16 bar",rpm:"—",d:"Product and CIP with the same pump — smooth low-shear flow."}
+);
+
+/* ═══ Model-grid generator ═══
+   Sizes based on EN 733 / ISO 2858 and published manufacturer naming systems.
+   Performance from hydraulic affinity laws — estimates, not catalogue values. */
+const EN733=[[32,[125,160,200,250]],[40,[125,160,200,250]],[50,[125,160,200,250,315]],
+ [65,[125,160,200,250,315]],[80,[160,200,250,315,400]],[100,[200,250,315,400]],
+ [125,[200,250,315,400,500]],[150,[200,250,315,400,500]],[200,[250,315,400,500]],
+ [250,[315,400,500]],[300,[400,500]]];
+const DN_S={32:50,40:65,50:65,65:80,80:100,100:125,125:150,150:200,200:250,250:300,300:350};
+/* ASME B73.1 (ANSI) sizes: [inch name, discharge DN mm, impeller diameter mm] */
+const ANSI=[["1.5x1-6",25,152],["3x1.5-6",38,152],["3x2-6",51,152],
+ ["1.5x1-8",25,203],["3x1.5-8",38,203],["3x2-8",51,203],["4x3-8",76,203],
+ ["3x1.5-10",38,254],["3x2-10",51,254],["4x3-10",76,254],["6x4-10",102,254],
+ ["3x1.5-13",38,330],["3x2-13",51,330],["4x3-13",76,330],["6x4-13",102,330],
+ ["8x6-13",152,330],["10x8-13",203,330],["6x4-15",102,381],["8x6-15",152,381],
+ ["10x8-15",203,381],["8x6-16",152,406],["10x8-16",203,406],["12x10-16",254,406]];
+/* Slurry pump sizes (Warman): [name, discharge DN mm, impeller diameter mm] */
+const SLURRY=[["1.5/1 B",25,152],["2/1.5 B",38,184],["3/2 C",51,213],["4/3 C",76,265],
+ ["4/3 D",76,305],["6/4 D",102,365],["6/4 E",102,406],["8/6 E",152,406],
+ ["8/6 F",152,457],["10/8 F",203,508],["10/8 ST",203,559],["12/10 ST",254,610],
+ ["14/12 ST",305,686],["16/14 TU",356,762],["18/16 TU",406,940],["20/18 TU",457,1067]];
+/* Sanitary sizes (Alfa Laval LKH) */
+const SAN=[["LKH-5",25,110],["LKH-10",40,130],["LKH-15",40,150],["LKH-20",50,160],
+ ["LKH-25",50,180],["LKH-35",65,180],["LKH-40",65,200],["LKH-45",80,200],
+ ["LKH-50",80,220],["LKH-60",100,240],["LKH-70",100,260],["LKH-85",125,280],["LKH-90",150,300]];
+/* Rotary PD sizes: [name, displacement L/rev] */
+const PC_NM=[["NM021",0.06],["NM025",0.10],["NM031",0.18],["NM038",0.30],["NM045",0.50],
+ ["NM053",0.85],["NM063",1.40],["NM076",2.30],["NM090",3.80],["NM105",6.00],
+ ["NM125",9.50],["NM147",15.0]];
+const PC_BN=[["BN 1",0.02],["BN 2",0.04],["BN 5",0.09],["BN 10",0.17],["BN 17",0.30],
+ ["BN 25",0.45],["BN 35",0.62],["BN 50",0.95],["BN 70",1.40],["BN 90",1.90],
+ ["BN 130",2.90],["BN 180",4.20],["BN 230",5.60],["BN 300",7.50]];
+const PC_BT=[["BTM 5",0.09],["BTM 10",0.17],["BTM 17",0.30],["BTM 25",0.45],["BTM 35",0.62],
+ ["BTM 50",0.95],["BTM 70",1.40],["BTM 90",1.90],["BTM 130",2.90],["BTM 180",4.20]];
+const LOBE=[["025",0.03],["032",0.06],["040",0.11],["050",0.19],["065",0.32],["080",0.50],
+ ["100",0.80],["125",1.30],["150",2.00],["200",3.20],["250",4.80],["300",7.00]];
+const GEAR=[["H",0.04],["HL",0.06],["AS",0.09],["AK",0.13],["K",0.20],["KK",0.30],
+ ["LQ",0.45],["LL",0.60],["Q",0.85],["QS",1.10],["M",1.50],["N",2.10],
+ ["R",3.00],["RS",4.00],["A",5.50],["AA",7.50]];
+const SCREW=[["2NS 25",0.05],["2NS 32",0.09],["2NS 40",0.16],["2NS 50",0.28],["2NS 65",0.48],
+ ["2NS 80",0.80],["3NS 100",1.30],["3NS 125",2.10],["3NS 150",3.30],
+ ["3NS 200",5.20],["3NS 250",8.00],["3NS 300",12.0]];
+/* ═══ NB / NK sizes from official Grundfos datasheet (50 Hz) ═══
+   [size, nominal diameter, discharge DN, available poles, trim diameters, max efficiency %]
+   Published trim diameters and efficiency exist for some sizes; the rest is generated with steps
+   typical trim range (0.82–1.10 of nominal diameter). */
+const GF_NK=[
+ ["32-125.1",125,32,[2,4],[95,104,116,129,140],69.0],
+ ["32-125",  125,32,[2,4],[97,107,122,130,142],78.3],
+ ["32-160.1",160,32,[2,4],[133,145,156,170,177],65.1],
+ ["32-160",  160,32,[2,4],[128,139,152,168,177],70.4],
+ ["32-200.1",200,32,[2,4],[158,175,192,207],56.5],
+ ["32-200",  200,32,[2,4],[164,179,197,212,219],63.0],
+ ["32-250",  250,32,[2,4],null,null],
+ ["40-125",  125,40,[2,4],null,null], ["40-160",160,40,[2,4],null,null],
+ ["40-200",  200,40,[2,4],null,null], ["40-250",250,40,[2,4],null,null],
+ ["40-315",  315,40,[2,4],null,null],
+ ["50-125",  125,50,[2,4],null,null], ["50-160",160,50,[2,4],null,null],
+ ["50-200",  200,50,[2,4],null,null], ["50-250",250,50,[2,4],null,null],
+ ["50-315",  315,50,[2,4],null,null],
+ ["65-125",  125,65,[2,4],null,null],
+ ["65-160",  160,65,[2,4],[127,141,154,165,177],78.1],
+ ["65-200",  200,65,[2,4],null,null], ["65-250",250,65,[2,4],null,null],
+ ["65-315",  315,65,[2,4],null,null],
+ ["80-160",  160,80,[2,4],null,null],
+ ["80-180",  180,80,[2],  [153],null],
+ ["80-200",  200,80,[2,4],null,null], ["80-250",250,80,[2,4],null,null],
+ ["80-315",  315,80,[2,4],null,null], ["80-400",400,80,[4],null,null],
+ ["100-160", 160,100,[2,4,6],null,null], ["100-200",200,100,[2,4,6],null,null],
+ ["100-250", 250,100,[2,4,6],null,null], ["100-315",315,100,[2,4,6],null,null],
+ ["100-400", 400,100,[4,6],null,null],
+ ["125-200", 200,125,[2,4,6],null,null], ["125-250",250,125,[2,4,6],null,null],
+ ["125-315", 315,125,[2,4,6],null,null], ["125-400",400,125,[4,6],null,null],
+ ["125-500", 500,125,[4,6],null,null],
+ ["150-200", 200,150,[2,4,6],null,null], ["150-250",250,150,[2,4,6],null,null],
+ ["150-315.1",315,150,[2,4],null,null], ["150-315.2",315,150,[2,4,6],null,null],
+ ["150-315", 315,150,[4,6],null,null],  ["150-400",400,150,[4,6],null,null],
+ ["150-500", 500,150,[4,6],null,null],
+ ["200-400", 400,200,[4,6],null,null],  ["200-450",450,200,[4,6],null,null],
+ ["250-350", 350,250,[4,6],null,null],  ["250-400",400,250,[4,6],null,null],
+ ["250-450", 450,250,[4,6],null,null],  ["250-500",500,250,[4,6],null,null],
+ ["300-350", 350,300,[4],[342,358],null],
+ ["300-400", 400,300,[6],[414],null]
+];
+const GF_DNS={32:50,40:65,50:65,65:80,80:100,100:125,125:150,150:200,200:250,250:300,300:350};
+/* Anchored duty points from real project datasheets — used as-is instead of estimates */
+const GF_ANCHOR={
+ "NK 80-180/153":  {Q:95.06,H:28.38,eta:0.799,npsh:3.57,rpm:2935,P:9.202},
+ "NK 300-350/358": {Q:1032, H:35.12,eta:0.861,npsh:5.61,rpm:1484,P:114.4},
+ "NK 300-400/414": {Q:931.9,H:20.39,eta:0.861,npsh:5.90,rpm:980, P:60.34}
+};
+const DOSE=[[25,1],[25,2],[20,2],[20,3],[16,1],[16,3],[16,4],[16,6],[12,5],[12,8],[12,10],
+ [10,2],[10,6],[10,12],[10,17],[7,8],[7,14],[7,22],[7,30],[4,13],[4,20],[4,32],[4,45],
+ [2,25],[2,40],[2,60],[2,80]];
+
+function effEst(Qs,nq,Qh){
+  const r=1/Math.max(Qs,1e-5);
+  let e=1-0.095*Math.pow(r,0.15)-0.3*Math.pow(0.35-Math.log10(Math.max(nq,4)/23),2)*Math.pow(r,0.05);
+  e*=(1-0.28*Math.exp(-Qh/40));                       // Correction for small pumps
+  return Math.max(0.20,Math.min(0.90,e));
+}
+const npshEst=(n,Qs,eyes)=>Math.pow(n*Math.sqrt(Math.max(Qs,1e-6)/eyes)/160,4/3);
+function estES(DNd,D,n,psi){
+  const u=Math.PI*(D/1000)*n/60, H=(psi||1.05)*u*u/(2*G), nq=62*(DNd/D);
+  const Qs=Math.pow(nq*Math.pow(H,0.75)/n,2), Qh=Qs*3600;
+  return {Q:Qh,H,nq,eta:effEst(Qs,nq,Qh),npsh:npshEst(n,Qs,1),stages:1};
+}
+function estStage(Qh,Hst,n,stages){
+  const Qs=Qh/3600, nq=n*Math.sqrt(Qs)/Math.pow(Hst,0.75);
+  return {Q:Qh,H:Hst*stages,nq,eta:effEst(Qs,nq,Qh),npsh:npshEst(n,Qs,1),stages};
+}
+
+/* Generation specs per series: g = grid type */
+const GEN={
+ "grundfos|NB / NBG"     :{g:"gfnk",p:"NB"},
+ "grundfos|NK / NKG"     :{g:"gfnk",p:"NK"},
+ "grundfos|CM"           :{g:"vms",p:"CM",fl:[1,3,5,10,15,25],mx:[12,12,10,9,8,6]},
+ "grundfos|CH / CHN"     :{g:"vms",p:"CH",fl:[2,4,8,12],mx:[8,8,6,6]},
+ "grundfos|TP / TPE"     :{g:"fr",p:"TP",st:"sd",inline:1},
+ "grundfos|CR / CRN / CRE":{g:"vms",p:"CR",fl:[1,3,5,10,15,20,32,45,64,90,120,150],mx:[20,20,20,18,14,12,10,10,8,8,7,6]},
+ "grundfos|MTR / MTS"    :{g:"vms",p:"MTR",fl:[1,3,5,8,15,20,32,45,64],mx:[15,15,15,12,10,10,8,8,6]},
+ "grundfos|SP"           :{g:"sub",p:"SP",fl:[1,2,3,5,8,14,17,30,46,60,77,95,125,160,215],mx:[14,14,13,12,11,10,9,8,7,7,6,6,5,5,4]},
+ "grundfos|DDA / DDC / SMART Digital":{g:"ds",p:"DDA"},
+ "ksb|Etanorm"           :{g:"fr",p:"Etanorm",st:"sdi",pad:1},
+ "ksb|Etabloc"           :{g:"fr",p:"Etabloc",st:"sdi",pad:1,dmax:315},
+ "ksb|Etaline"           :{g:"fr",p:"Etaline",st:"sd",inline:1},
+ "ksb|MegaCPK"           :{g:"fr",p:"MegaCPK",st:"sdi",pad:1,std:"ISO 2858"},
+ "ksb|Multitec"          :{g:"ring",p:"Multitec",dn:[32,40,50,65,80,100,125,150],stg:[2,3,4,5,6,7,8,9,10,12]},
+ "ksb|Movitec"           :{g:"vms",p:"Movitec",fl:[2,4,6,10,15,25,40,60,90],mx:[16,16,14,12,10,9,8,7,6]},
+ "ksb|Omega"             :{g:"spl",p:"Omega",dn:[100,125,150,200,250,300,350,400]},
+ "ksb|Amarex / Sewatec"  :{g:"sub",p:"Sewatec",fl:[8,15,25,40,65,100,160,250],mx:[1,1,1,1,1,1,1,1],ws:1},
+ "ebara|3M / 3D"         :{g:"fr",p:"3M",st:"sd",dmax:200,dmaxdn:80},
+ "ebara|GS / GSD"        :{g:"fr",p:"GS",st:"sd"},
+ "ebara|EVM / EVMS"      :{g:"vms",p:"EVM",fl:[1,3,5,10,18,32,45,64],mx:[20,20,18,16,12,10,8,7]},
+ "ebara|CDX / 2CDX"      :{g:"fr",p:"CDX",st:"sd",dmax:160,dmaxdn:50},
+ "ebara|MD / MMD"        :{g:"ring",p:"MD",dn:[32,40,50,65],stg:[2,3,4,5,6,8]},
+ "ebara|DW / DL / Best"  :{g:"sub",p:"DL",fl:[6,12,20,35,55,90,140],mx:[1,1,1,1,1,1,1],ws:1},
+ "lowara|e-NSC"          :{g:"fr",p:"e-NSC",st:"sdi"},
+ "lowara|e-LNE"          :{g:"fr",p:"e-LNE",st:"sd",inline:1},
+ "lowara|FH / FHE"       :{g:"fr",p:"FH",st:"sd",dmax:400},
+ "lowara|e-SV"           :{g:"vms",p:"",sfx:"SV",fl:[1,3,5,10,15,22,33,46,66,92,125],mx:[22,22,20,18,14,12,10,9,8,7,6]},
+ "lowara|e-HM"           :{g:"ring",p:"e-HM",dn:[25,32,40,50],stg:[2,3,4,5,6,8]},
+ "lowara|e-MP"           :{g:"ring",p:"e-MP",dn:[50,65,80,100,125,150],stg:[2,3,4,5,6,7,8,10,12]},
+ "prominent|gamma/ X · gamma/ XL":{g:"ds",p:"gamma/X"},
+ "prominent|Sigma/ 1 · /2 · /3"  :{g:"ds",p:"Sigma"},
+ "prominent|delta · Vario · Beta":{g:"ds",p:"delta"},
+ "prominent|Orlita MH"   :{g:"ds",p:"Orlita MH"},
+ "prominent|Beta"        :{g:"ds",p:"Beta"},
+ "prominent|delta"       :{g:"ds",p:"delta/L"},
+ "prominent|Vario"       :{g:"ds",p:"Vario"},
+ "prominent|Makro TZ"    :{g:"ds",p:"Makro TZ"},
+ "seko|Kompact AML / AMM / AMC":{g:"ds",p:"Kompact AML"},
+ "seko|Tekna EVO"        :{g:"ds",p:"Tekna EVO"},
+ "seko|MS1"              :{g:"ds",p:"MS1"},
+ "seko|Tekna AKS"        :{g:"ds",p:"Tekna AKS"},
+ "seko|Tekna TPG"        :{g:"ds",p:"Tekna TPG"},
+ "seko|Spring"           :{g:"ds",p:"Spring"},
+ "seko|Duotek"           :{g:"ds",p:"Duotek"},
+ "seko|Invikta"          :{g:"ds",p:"Invikta"},
+ "sulzer|AHLSTAR APP / APT":{g:"fr",p:"APP",st:"sd",std:"ISO 5199"},
+ "sulzer|AHLSTAR APT"    :{g:"fr",p:"APT",st:"sd",std:"ISO 5199"},
+ "sulzer|SNS / ZPP"      :{g:"spl",p:"SNS",dn:[100,125,150,200,250,300,350,400,450,500]},
+ "sulzer|MC / MBN"       :{g:"ring",p:"MC",dn:[40,50,65,80,100,125],stg:[2,3,4,5,6,7,8,9,10,12]},
+ "sulzer|MBN"            :{g:"ring",p:"MBN",dn:[50,65,80,100,125,150],stg:[2,3,4,5,6,8,10]},
+ "sulzer|ABS XFP / XRW"  :{g:"sub",p:"XFP",fl:[10,20,35,60,100,160,250,400],mx:[1,1,1,1,1,1,1,1],ws:1},
+ // ── Wilo
+ "wilo|Wilo-Norm NL"     :{g:"fr",p:"NL",st:"sd"},
+ "wilo|Wilo-Norm BL"     :{g:"fr",p:"BL",st:"sd",dmax:400},
+ "wilo|Wilo-CronoLine IL":{g:"fr",p:"IL",st:"sd",inline:1},
+ "wilo|Wilo-CronoTwin DL":{g:"fr",p:"DL",st:"sd",inline:1},
+ "wilo|Wilo-Helix V"     :{g:"vms",p:"Helix V",fl:[2,4,6,10,16,22,36,52],mx:[24,22,20,18,16,14,12,10]},
+ "wilo|Wilo-Multivert MVI":{g:"vms",p:"MVI",fl:[1,2,4,8,16,32,52,70],mx:[20,20,18,16,14,12,10,8]},
+ "wilo|Wilo-Rexa"        :{g:"sub",p:"Rexa",fl:[8,16,28,45,75,120,190,300],mx:[1,1,1,1,1,1,1,1],ws:1},
+ // ── Flowserve / Goulds / Ruhrpumpen — ANSI and API sizes
+ "flowserve|Durco Mark 3":{g:"cust",p:"Mark 3",items:ANSI,std:"ASME B73.1",src:"Standard"},
+ "flowserve|Flowserve MSX":{g:"cust",p:"MSX",items:ANSI,std:"ASME B73.1",src:"Standard"},
+ "flowserve|Flowserve HPX":{g:"cust",p:"HPX",items:ANSI,speeds:[3500,2900],std:"API 610 OH2",src:"Derived"},
+ "flowserve|Flowserve WIK / WDX":{g:"ring",p:"WIK",dn:[40,50,65,80,100,125],stg:[2,3,4,5,6,7,8,10,12]},
+ "flowserve|Flowserve LNN":{g:"spl",p:"LNN",dn:[100,125,150,200,250,300,350,400]},
+ "goulds|Goulds 3196"    :{g:"cust",p:"3196",items:ANSI,std:"ASME B73.1",src:"Standard"},
+ "goulds|Goulds 3796"    :{g:"cust",p:"3796",items:ANSI,std:"ASME B73.1",src:"Standard"},
+ "goulds|Goulds 3600 API":{g:"cust",p:"3600",items:ANSI,speeds:[3500,2900],std:"API 610",src:"Derived"},
+ "goulds|Goulds 3410"    :{g:"spl",p:"3410",dn:[100,125,150,200,250,300,350,400]},
+ "goulds|Goulds VIT"     :{g:"vt",p:"VIT",bowls:[6,8,10,12,14,16,18,20],stg:[1,2,3,4,5,6,7,8,9,10]},
+ "ruhr|Ruhrpumpen CPP"   :{g:"cust",p:"CPP",items:ANSI,std:"ASME B73.1",src:"Standard"},
+ "ruhr|Ruhrpumpen RON / OHH":{g:"cust",p:"RON",items:ANSI,speeds:[3500,2900],std:"API 610 OH2",src:"Derived"},
+ "ruhr|Ruhrpumpen VTP"   :{g:"vt",p:"VTP",bowls:[6,8,10,12,14,16,18,20],stg:[1,2,3,4,5,6,7,8,9,10]},
+ "ruhr|Ruhrpumpen HSN"   :{g:"spl",p:"HSN",dn:[100,125,150,200,250,300,350,400,450,500]},
+ // ── Calpeda / DAB / CNP
+ "calpeda|Calpeda NM / NMS":{g:"fr",p:"NM",st:"sd",dmax:315},
+ "calpeda|Calpeda MXV"   :{g:"vms",p:"MXV",fl:[2,3,4,6,8,16,25,32,40,50,65,80],mx:[16,16,15,14,12,11,10,9,8,7,6,6]},
+ "calpeda|Calpeda MXH"   :{g:"ring",p:"MXH",dn:[25,32,40,50],stg:[2,3,4,5,6,8]},
+ "calpeda|Calpeda NR / NR4":{g:"fr",p:"NR",st:"sd",inline:1,dmax:315},
+ "dab|DAB KDN"           :{g:"fr",p:"KDN",st:"sd"},
+ "dab|DAB NKV"           :{g:"vms",p:"NKV",fl:[2,3,5,10,15,20,32,45,65,95,125],mx:[20,20,18,16,14,12,10,9,8,7,6]},
+ "dab|DAB DPV"           :{g:"vms",p:"DPV",fl:[2,4,6,10,15,18,25,40,60,85],mx:[18,18,16,14,12,11,10,8,7,6]},
+ "dab|DAB K / KLM"       :{g:"fr",p:"K",st:"sd",dmax:160,dmaxdn:50},
+ "cnp|CNP NIS"           :{g:"fr",p:"NIS",st:"sd"},
+ "cnp|CNP CDL / CDLF"    :{g:"vms",p:"CDL",fl:[1,2,3,4,8,12,15,20,32,42,65,85,120],mx:[22,22,20,20,18,16,14,12,10,9,8,7,6]},
+ "cnp|CNP TD"            :{g:"fr",p:"TD",st:"sd",inline:1},
+ "cnp|CNP SLS"           :{g:"spl",p:"SLS",dn:[100,125,150,200,250,300,350,400]},
+ // ── Weir / Warman — Slurry
+ "weir|Warman AH"        :{g:"cust",p:"",items:SLURRY,sfx:"AH",speeds:[300,400,500,600,800,1000,1200,1450],dnMax:400000,dnMin:110000,psi:0.90,effK:0.86},
+ "weir|Warman HH"        :{g:"cust",p:"",items:SLURRY,sfx:"HH",speeds:[300,400,500,600,800,1000,1200],dnMax:450000,dnMin:120000,psi:1.00,effK:0.84},
+ "weir|Warman M"         :{g:"cust",p:"",items:SLURRY,sfx:"M",speeds:[400,500,600,800,1000,1200,1450],dnMax:400000,dnMin:110000,psi:0.88,effK:0.88},
+ "weir|Warman L"         :{g:"cust",p:"",items:SLURRY,sfx:"L",speeds:[300,400,500,600,800,1000,1200],dnMax:350000,dnMin:100000,psi:0.85,effK:0.86},
+ "weir|Warman MCR"       :{g:"cust",p:"",items:SLURRY,sfx:"MCR",speeds:[300,400,500,600,800],dnMax:400000,dnMin:120000,psi:0.90,effK:0.85},
+ "weir|Warman WBH"       :{g:"cust",p:"",items:SLURRY,sfx:"WBH",speeds:[300,400,500,600,800,1000,1200],dnMax:420000,dnMin:110000,psi:0.92,effK:0.88},
+ "weir|Warman WGR"       :{g:"cust",p:"",items:SLURRY,sfx:"WGR",speeds:[400,500,600,800,1000,1200],dnMax:400000,dnMin:110000,psi:0.88,effK:0.87},
+ // ── NETZSCH / SEEPEX / Viking — Positive displacement Rotary
+ "netzsch|NEMO NM"       :{g:"rot",p:"NEMO",sz:PC_NM,stg:[1,2,4,6],rpm:[200,300,400],bar:6,eta:0.66,pdt:"pc"},
+ "netzsch|TORNADO T2"    :{g:"rot",p:"TORNADO T2",sz:LOBE,rpm:[200,400,600,800],bar:10,eta:0.60,pdt:"lobe"},
+ "netzsch|NOTOS"         :{g:"rot",p:"NOTOS",sz:SCREW,rpm:[750,1450,2900],bar:16,eta:0.74,pdt:"screw"},
+ "seepex|SEEPEX BN"      :{g:"rot",p:"",sz:PC_BN,stg:[1,2,4,6],rpm:[200,300,400],bar:6,eta:0.65,pdt:"pc"},
+ "seepex|SEEPEX BTM / BTHE":{g:"rot",p:"",sz:PC_BT,stg:[1,2,4],rpm:[100,200,300],bar:6,eta:0.62,pdt:"pc"},
+ "viking|Viking Universal Seal":{g:"rot",p:"US",sz:GEAR,rpm:[420,780,1150],bar:14,eta:0.70,pdt:"gear"},
+ "viking|Viking Spur Gear":{g:"rot",p:"SG",sz:GEAR,rpm:[420,780,1150],bar:10,eta:0.66,pdt:"gear"},
+ "viking|Viking Heavy Duty":{g:"rot",p:"HD",sz:GEAR,rpm:[280,420,640],bar:17,eta:0.72,pdt:"gear"},
+ "viking|Viking Sanitary":{g:"rot",p:"SAN",sz:GEAR,rpm:[280,420,640],bar:10,eta:0.68,pdt:"gear"},
+ "viking|Viking Motor Speed":{g:"rot",p:"MS",sz:GEAR,rpm:[1150,1450,1750],bar:10,eta:0.64,pdt:"gear"},
+ // ── Alfa Laval
+ "alfa|Alfa Laval LKH"   :{g:"cust",p:"",items:SAN,psi:1.00},
+ "alfa|Alfa Laval LKH Prime":{g:"cust",p:"Prime",items:SAN.slice(0,9),psi:0.95,effK:0.92},
+ "alfa|Alfa Laval SolidC":{g:"cust",p:"SolidC",items:SAN.slice(0,9),psi:0.98},
+ "alfa|Alfa Laval SRU"   :{g:"rot",p:"SRU",sz:LOBE,rpm:[300,600,900],bar:15,eta:0.62,pdt:"lobe"},
+ "alfa|Alfa Laval SX"    :{g:"rot",p:"SX",sz:LOBE,rpm:[300,600,900],bar:15,eta:0.64,pdt:"lobe"},
+ "alfa|Alfa Laval OS"    :{g:"rot",p:"OS",sz:SCREW,rpm:[600,1200,1800],bar:16,eta:0.70,pdt:"screw"}
+};
+
+let CATALOG=[];
+function buildCatalog(){
+  const out=[];
+  const pad=(v,g)=>g?String(v).padStart(3,"0"):String(v);
+  LIBRARY.forEach((S,si)=>{
+    const g=GEN[S.b+"|"+S.s]; if(!g) return;
+    const add=o=>out.push({si,b:S.b,ser:S.s,cls:S.cls,fam:S.fam,...o});
+
+    if (g.g==="fr"){                                   // End-suction / in-line
+      EN733.forEach(([dnd,dias])=>{
+        if (g.dmaxdn && dnd>g.dmaxdn) return;
+        dias.forEach(D=>{
+          if (g.dmax && D>g.dmax) return;
+          [2900,1450,960].forEach(n=>{
+            if (n===2900 && D>250) return;
+            if (n===960  && D<315) return;
+            if (g.inline && D>400) return;
+            const dns=DN_S[dnd], e=estES(dnd,D,n);
+            const nm = g.st==="sdi" ? `${g.p} ${pad(dns,g.pad)}-${pad(dnd,g.pad)}-${pad(D,g.pad)}`
+                                    : `${g.p} ${dnd}-${D}`;
+            add({name:nm,rpm:n,dns,dnd,D,std:g.std||"EN 733",src:"Standard",...e});
+          });
+        });
+      });
+    } else if (g.g==="vms"){                           // Vertical multistage
+      g.fl.forEach((Q,i)=>{
+        const hst=Math.min(18,3.9*Math.pow(Q,0.33));
+        for (let s=2;s<=g.mx[i];s++){
+          [2900].forEach(n=>{
+            const e=estStage(Q,hst,n,s);
+            const nm = g.sfx ? `${Q}${g.sfx}-${s}` : `${g.p} ${Q}-${s}`;
+            add({name:nm,rpm:n,stages:s,D:Math.round(60*Math.sqrt(hst)),std:"Manufacturer's naming",src:"Derived",...e});
+          });
+        }
+      });
+    } else if (g.g==="ring"){                          // Ring-section multistage
+      g.dn.forEach(dn=>{
+        const A=Math.PI*Math.pow(dn/1000,2)/4;
+        g.stg.forEach(s=>{
+          [2900,1450].forEach(n=>{
+            const Q=5.0*A*3600*(n/2900), hst=40*Math.pow(n/2900,2);
+            const e=estStage(Q,hst,n,s);
+            add({name:`${g.p} ${dn}/${s}`,rpm:n,stages:s,dnd:dn,D:Math.round(43*Math.sqrt(hst)),
+                 std:"Manufacturer's naming",src:"Derived",...e});
+          });
+        });
+      });
+    } else if (g.g==="spl"){                           // Axially split double-suction
+      g.dn.forEach(dn=>{
+        [250,315,400,500,630].forEach(D=>{
+          [1450,960].forEach(n=>{
+            if (n===1450 && D>500) return;
+            if (n===960 && D<400) return;
+            const u=Math.PI*(D/1000)*n/60, H=1.05*u*u/(2*G), nq=62*(dn/D);
+            const Qs=2*Math.pow(nq*Math.pow(H,0.75)/n,2), Qh=Qs*3600;
+            add({name:`${g.p} ${dn}-${D}`,rpm:n,dnd:dn,D,Q:Qh,H,nq,
+                 eta:effEst(Qs,nq,Qh),npsh:npshEst(n,Qs,2),stages:1,eyes:2,
+                 std:"Manufacturer's naming",src:"Derived"});
+          });
+        });
+      });
+    } else if (g.g==="sub"){                           // Borehole / sewage submersible
+      g.fl.forEach((Q,i)=>{
+        if (g.ws){                                     // Sewage: single stage
+          [1450,960].forEach(n=>{
+            const D=Math.round(2.4*Math.pow(Q,0.5)*10+120);
+            const u=Math.PI*(D/1000)*n/60, H=0.85*u*u/(2*G);
+            const nq=n*Math.sqrt(Q/3600)/Math.pow(H,0.75);
+            add({name:`${g.p} ${Q}-${D}`,rpm:n,D,Q,H,nq,eta:effEst(Q/3600,nq,Q),
+                 npsh:npshEst(n,Q/3600,1),stages:1,std:"Manufacturer's naming",src:"Derived"});
+          });
+        } else {
+          const hst=Math.min(20,4.4*Math.pow(Q,0.30));
+          for (let s=2;s<=g.mx[i];s++){
+            const e=estStage(Q,hst,2900,s);
+            add({name:`${g.p} ${Q}-${s}`,rpm:2900,stages:s,D:Math.round(58*Math.sqrt(hst)),
+                 std:"Manufacturer's naming",src:"Derived",...e});
+          }
+        }
+      });
+    } else if (g.g==="ds"){                            // Dosing — pressure/capacity code
+      DOSE.forEach(([bar,lph])=>{
+        const code=String(Math.round(bar)).padStart(2,"0")+String(Math.round(lph)).padStart(2,"0");
+        add({name:`${g.p} ${code}`,rpm:180,Q:lph/1000,H:bar*10.19,bar,lph,pdt:"diaph",
+             nq:0,eta:0.35,npsh:1.0,stages:1,std:"Type code = pressure bar / capacity L/h",src:"Derived"});
+      });
+    } else if (g.g==="gfnk"){                          // NB / NK From catalogue official
+      GF_NK.forEach(([lb,Dn,dnd,poles,trims,effMax])=>{
+        const tr = trims || [0.82,0.89,0.96,1.03,1.10].map(k=>Math.round(Dn*k));
+        const trSrc = trims ? "From catalogue" : "Derived";
+        poles.forEach(pl=>{
+          const n = pl===2?2900 : pl===4?1450 : 960;
+          const base = estES(dnd,Dn,n);                 // Nominal-diameter point
+          tr.forEach(d=>{
+            const k=d/Dn;
+            const nm=`${g.p} ${lb}/${d}`;
+            const a=GF_ANCHOR[nm];
+            if (a){
+              add({name:nm,rpm:a.rpm,dns:GF_DNS[dnd],dnd,D:d,Dn,poles:pl,
+                   Q:a.Q,H:a.H,eta:a.eta,npsh:a.npsh,Pshaft:a.P,stages:1,
+                   nq:specificSpeed(a.rpm,a.Q/3600,a.H),
+                   std:"Manufacturer datasheet",src:"From catalogue",...{}});
+              return;
+            }
+            const H=base.H*k*k, Q=base.Q*k, Qs=Q/3600;
+            const nq=specificSpeed(n,Qs,H);
+            const eta = effMax
+              ? (effMax/100)*(1-0.55*Math.pow(1-k/(tr[tr.length-1]/Dn),2))
+              : effEst(Qs,nq,Q);
+            add({name:nm,rpm:n,dns:GF_DNS[dnd],dnd,D:d,Dn,poles:pl,stages:1,
+                 Q,H,nq,eta:Math.max(0.3,Math.min(0.9,eta)),npsh:npshEst(n,Qs,1),
+                 std:`EN 733 · ${pl} poles · trim ${trSrc}`,
+                 src: effMax?"From catalogue":(trims?"From catalogue":"Standard")});
+          });
+        });
+      });
+    } else if (g.g==="cust"){                          // Defined sizes (ANSI / slurry / sanitary)
+      g.items.forEach(([lb,dnd,D])=>{
+        (g.speeds||[3500,2900,1750,1450]).forEach(n=>{
+          const dn=D*n;
+          if (dn>(g.dnMax||900000) || dn<(g.dnMin||150000)) return;
+          const e=estES(dnd,D,n,g.psi);
+          if (g.effK) e.eta=Math.max(0.25,e.eta*g.effK);
+          const nm=(g.p?g.p+" ":"")+lb+(g.sfx?"-"+g.sfx:"");
+          add({name:nm,rpm:n,dnd,D,std:g.std||"Manufacturer's naming",src:g.src||"Derived",...e});
+        });
+      });
+    } else if (g.g==="vt"){                            // Vertical turbine: bowl × stages
+      g.bowls.forEach(b=>{
+        const D=Math.round(b*25.4*0.82), dnd=Math.round(b*25.4*0.9);
+        (g.speeds||[1770,1180]).forEach(n=>{
+          const o=estES(dnd,D,n);
+          g.stg.forEach(st=>add({name:`${g.p} ${b}"-${st}`,rpm:n,stages:st,dnd,D,
+            Q:o.Q,H:o.H*st,nq:o.nq,eta:o.eta,npsh:o.npsh,
+            std:"Bowl size × number of stages",src:"Derived"}));
+        });
+      });
+    } else if (g.g==="rot"){                           // Positive displacement Rotary
+      g.sz.forEach(([lb,disp])=>{
+        (g.stg||[0]).forEach(st=>{
+          (g.rpm||[400]).forEach(n=>{
+            const Q=disp*n*60/1000, bar=(g.bar||8)*(st||1);
+            add({name:`${(g.p?g.p+" ":"")+lb}${st?"-"+st+"L":""}`,rpm:n,stages:st||1,Q,H:bar*10.19,
+                 bar,lph:Q*1000,pdt:g.pdt||"pc",nq:0,eta:g.eta||0.65,npsh:g.npsh||2.5,
+                 std:g.std||"Size × stages × speed",src:"Derived"});
+          });
+        });
+      });
+    }
+  });
+  CATALOG=out;
+  CATALOG.forEach((m,i)=>m.idx=i);
+}
+
+/* ─── Hierarchical library UI ─── */
+let LIB_SEL=null;
+function renderBrandLinks(){
+  $("#brandLinks").innerHTML=Object.values(BRANDS).map(b=>
+    `<a href="${b.url}" target="_blank" rel="noopener">${b.n}<small>${b.tool}</small></a>`).join("");
+}
+function libSeriesOf(brand){
+  const set=new Map();
+  CATALOG.forEach(m=>{ if(m.b===brand) set.set(m.ser,(set.get(m.ser)||0)+1); });
+  return [...set.entries()];
+}
+function fillSeries(){
+  const b=$("#libBrand").value;
+  const list=libSeriesOf(b);
+  const tot=list.reduce((a,x)=>a+x[1],0);
+  $("#libSeries").innerHTML=`<option value="all">All series (${tot} model)</option>`+
+    list.map(([s,c])=>`<option value="${s}">${s} — ${c} model</option>`).join("");
+}
+function libFiltered(){
+  const b=$("#libBrand").value, s=$("#libSeries").value;
+  const q=$("#libSearch").value.trim().toLowerCase();
+  let rows=CATALOG.filter(m=>m.b===b && (s==="all"||m.ser===s) &&
+    (!q || (m.name+" "+m.ser).toLowerCase().includes(q)));
+  if ($("#libDuty").checked && CTX){
+    const Qr=CTX.Qreq, Hr=isFinite(CTX.Hneed)?CTX.Hneed:CTX.sys.H(Qr);
+    rows=rows.filter(m=>m.Q>=Qr*0.55&&m.Q<=Qr*1.6&&m.H>=Hr*0.75&&m.H<=Hr*2.0)
+             .sort((a,c)=>score(a,Qr,Hr)-score(c,Qr,Hr));
+  }
+  return rows;
+}
+function score(m,Qr,Hr){
+  return Math.abs(Math.log(m.Q/Qr))*1.4 + Math.abs(Math.log(m.H/Hr)) - (m.eta-0.6);
+}
+function renderLib(){
+  const rows=libFiltered(), cap=rows.slice(0,300);
+  $("#libCount").textContent=`${rows.length} model${rows.length>300?" — showing first 300 — narrow the search":""}`;
+  $("#libList").innerHTML = cap.length ? cap.map(m=>{
+    const i=m.idx;
+    const dose=m.fam==="pd";
+    return `<div class="lib-item ${LIB_SEL===i?"sel":""}" data-i="${i}">
+      <div style="flex:1;min-width:0">
+        <div class="n">${m.name} <span class="pill ${srcCls(m.src)}" style="font-size:9.5px;${m.src==="Derived"?"color:var(--muted)":""}">${m.src}</span></div>
+        <div class="b">${m.ser} · ${dose?"PD":m.rpm+" rpm"}${m.stages>1?" · "+m.stages+" stages":""}</div>
+        <div class="r">${dose?`Q ${pdCap(m)} · ${fmt(m.bar,0)} bar${m.rpm?" · "+m.rpm+" rpm":""}`
+          :`Q ≈ ${fmt(m.Q,1)} m³/h · H ≈ ${fmt(m.H,1)} m · η ≈ ${fmt(m.eta*100,0)}% · NPSHr ≈ ${fmt(m.npsh,1)} m`}</div>
+      </div></div>`;
+  }).join("") : `<div style="padding:14px;color:var(--muted);font-size:12.5px">No matching models. Widen the search or clear the duty filter.</div>`;
+  $$("#libList .lib-item").forEach(d=>d.onclick=()=>{ LIB_SEL=+d.dataset.i; renderLib(); showModel(); });
+  if (LIB_SEL!==null) showModel();
+}
+const srcCls=s=>s==="From catalogue"?"p-ok":(s==="Standard"?"p-warn":"");
+const pdCap=m=>(m.lph<2000?`${fmt(m.lph,1)} L/h`:`${fmt(m.Q,1)} m³/h`);
+function showModel(){
+  const m=CATALOG[LIB_SEL]; if(!m){ $("#libDetail").innerHTML=""; return; }
+  const S=LIBRARY[m.si], dose=m.fam==="pd";
+  $("#libDetail").innerHTML=`
+    <table class="spec" style="margin-top:12px">
+      <tr class="hl"><th>Model</th><td><b>${BRANDS[m.b].n} — ${m.name}</b></td></tr>
+      <tr><th>Series</th><td>${S.s} — ${S.t}</td></tr>
+      <tr><th>Classification</th><td>${dose?"Positive displacement — reciprocating diaphragm":classifyByNq(m.nq).en+" · nq ≈ "+fmt(m.nq,1)}</td></tr>
+      ${m.dns?`<tr><th>Nozzle sizes</th><td class="mono">Suction DN${m.dns} · Discharge DN${m.dnd}</td></tr>`:""}
+      ${m.D&&!dose?`<tr><th>Nominal impeller diameter</th><td class="mono">${m.D} mm</td></tr>`:""}
+      ${dose?`<tr><th>Capacity / pressure</th><td class="mono">${pdCap(m)} · ${fmt(m.bar,0)} bar</td></tr>`
+            :`<tr class="hl"><th>Estimated BEP</th><td class="mono">Q ${fmt(m.Q,1)} m³/h · H ${fmt(m.H,1)} m · η ${fmt(m.eta*100,0)}% · NPSHr ${fmt(m.npsh,2)} m</td></tr>`}
+      <tr><th>Speed</th><td class="mono">${dose?"—":m.rpm+" rpm"}${m.stages>1?" · "+m.stages+" stages":""}</td></tr>
+      <tr><th>Data source</th><td>${m.std} <span class="pill ${srcCls(m.src)}">${m.src}</span></td></tr>
+    </table>
+    <div class="warnbox" style="margin-top:10px">These figures are <b>estimated by affinity laws</b> from size and speed — not taken from the manufacturer catalogue. Use for screening; once selected, download the official curve and digitise it.</div>
+    <button class="btn primary sm" id="useModel" style="margin-top:10px">Use this model data</button>`;
+  $("#useModel").onclick=()=>applyModel(m);
+}
+function applyModel(m){
+  $("#pModel").value=BRANDS[m.b].n.split(" ").pop()+" "+m.name;
+  $("#wsModel").value=$("#pModel").value;
+  if (m.fam==="pd"){
+    setMode("pd");
+    const n=m.rpm||180;
+    $("#rpm").value=n;
+    $("#pdDisp").value=(m.Q*1000/(n*60)).toFixed(5);       // L per rev / stroke
+    $("#pdVol").value=(m.pdt==="diaph")?92:95;
+    $("#pdEff").value=Math.round((m.eta||0.35)*100);
+    $("#pdPmax").value=m.bar; $("#pdNpshr").value=m.npsh||1;
+    $("#pdType").value=m.pdt||"diaph"; $("#stages").value=m.stages||1;
+  } else {
+    setMode("dyn");
+    $("#rpm").value=m.rpm;
+    $("#stages").value=m.stages||1;
+    if (m.D) $("#impD").value=m.D;
+    $("#suctionType").value=m.eyes===2?"2":"1";
+    const pts=genCurve(m.cls,m.Q,m.H,m.eta*100,m.npsh);
+    $("#curveTbl tbody").innerHTML="";
+    pts.forEach(p=>addCurveRow({q:p.q,h:p.h,e:p.e,np:p.np}));
+  }
+  switchPane("Manual");
+  calculate();
+}
+function suggestModels(){
+  if (!CTX){ alert("Calculate the system first."); return; }
+  const Qr=CTX.Qreq, Hr=isFinite(CTX.Hneed)?CTX.Hneed:CTX.sys.H(Qr);
+  const best=CATALOG.filter(m=>m.fam==="dyn"&&m.Q>=Qr*0.6&&m.Q<=Qr*1.5&&m.H>=Hr*0.85&&m.H<=Hr*1.8)
+    .sort((a,c)=>score(a,Qr,Hr)-score(c,Qr,Hr)).slice(0,12);
+  if (!best.length){ alert("No library model is close to this duty. Revisit pipe diameters or split the load across pumps."); return; }
+  LIB_SEL=null;
+  $("#libCount").textContent=`Closest ${best.length} models to duty ${fmt(Qr,1)} m³/h × ${fmt(Hr,1)} m — all manufacturers`;
+  $("#libList").innerHTML=best.map(m=>{
+    const i=m.idx;
+    return `<div class="lib-item" data-i="${i}">
+      <div style="flex:1;min-width:0">
+        <div class="n">${m.name}</div>
+        <div class="b">${BRANDS[m.b].n} · ${m.ser} · ${m.rpm} rpm</div>
+        <div class="r">Q ≈ ${fmt(m.Q,1)} m³/h · H ≈ ${fmt(m.H,1)} m · η ≈ ${fmt(m.eta*100,0)}% · NPSHr ≈ ${fmt(m.npsh,1)} m</div>
+      </div></div>`;
+  }).join("");
+  $$("#libList .lib-item").forEach(d=>d.onclick=()=>{ LIB_SEL=+d.dataset.i; showModel(); });
+}
+
+/* ─── Tab switching ─── */
+function switchPane(p){
+  $$("#srcTabs button").forEach(b=>b.classList.toggle("on",b.dataset.pane===p));
+  ["Manual","Pdf","Lib","Web"].forEach(x=>$("#pane"+x).classList.toggle("on",x===p));
+}
+
+/* ─── Load and render datasheet ─── */
+const PDFV={doc:null,page:1,scale:1.4,bmp:null,isImg:false,img:null};
+async function loadDatasheet(file){
+  const isImg=/^image\//.test(file.type);
+  PDFV.isImg=isImg; PDFV.doc=null; PDFV.img=null; PDFV.page=1;
+  if (isImg){
+    const url=URL.createObjectURL(file);
+    await new Promise((res,rej)=>{ const im=new Image(); im.onload=()=>{PDFV.img=im;res();}; im.onerror=rej; im.src=url; });
+  } else {
+    if (typeof pdfjsLib==="undefined"){ alert("PDF.js is not loaded — an internet connection is required the first time. You can photograph the curve and upload it as an image instead."); return; }
+    pdfjsLib.GlobalWorkerOptions.workerSrc="lib/pdf.worker.min.js";
+    const buf=await file.arrayBuffer();
+    PDFV.doc=await pdfjsLib.getDocument({data:buf}).promise;
+  }
+  $("#pdfLoaded").classList.remove("hidden");
+  DG.reset();
+  await renderPage();
+}
+async function renderPage(){
+  const cv=$("#digiCanvas"), ctx=cv.getContext("2d");
+  if (PDFV.isImg){
+    const w=PDFV.img.width*PDFV.scale, h=PDFV.img.height*PDFV.scale;
+    cv.width=w; cv.height=h; ctx.drawImage(PDFV.img,0,0,w,h);
+    $("#pgLabel").textContent="Image";
+  } else {
+    const page=await PDFV.doc.getPage(PDFV.page);
+    const vp=page.getViewport({scale:PDFV.scale});
+    cv.width=vp.width; cv.height=vp.height;
+    await page.render({canvasContext:ctx,viewport:vp}).promise;
+    $("#pgLabel").textContent=`Page ${PDFV.page} of ${PDFV.doc.numPages}`;
+  }
+  PDFV.bmp=document.createElement("canvas");
+  PDFV.bmp.width=cv.width; PDFV.bmp.height=cv.height;
+  PDFV.bmp.getContext("2d").drawImage(cv,0,0);
+  DG.draw();
+}
+
+/* ─── Curve digitising ─── */
+const DG={
+  step:-1, cal:[null,null,null,null], pts:[],
+  reset(){ this.step=-1; this.cal=[null,null,null,null]; this.pts=[]; this.sync(); },
+  sync(){
+    $$("#digiSteps .step").forEach(s=>{
+      const i=+s.dataset.s;
+      s.classList.toggle("on",this.step===i);
+      s.classList.toggle("done",(i<4&&this.cal[i])||(i===4&&this.pts.length>0));
+    });
+    $("#digiOut").textContent = this.pts.length
+      ? this.pts.map(p=>{const d=this.toData(p);return d?`(${fmt(d.x,1)}, ${fmt(d.y,2)})`:"";}).join("  ")
+      : "No points yet.";
+  },
+  click(px,py){
+    if (this.step<0) return;
+    if (this.step<4){ this.cal[this.step]=[px,py]; this.step++; }
+    else this.pts.push([px,py]);
+    this.sync(); this.draw();
+  },
+  toData(p){
+    const [x1,x2,y1,y2]=this.cal;
+    if (!x1||!x2||!y1||!y2) return null;
+    const X1=val("calX1"),X2=val("calX2"),Y1=val("calY1"),Y2=val("calY2");
+    if (x2[0]===x1[0] || y2[1]===y1[1]) return null;
+    return { x: X1+(p[0]-x1[0])*(X2-X1)/(x2[0]-x1[0]),
+             y: Y1+(p[1]-y1[1])*(Y2-Y1)/(y2[1]-y1[1]) };
+  },
+  draw(){
+    if (!PDFV.bmp) return;
+    const cv=$("#digiCanvas"), ctx=cv.getContext("2d");
+    ctx.drawImage(PDFV.bmp,0,0);
+    const cross=(p,c,lbl)=>{
+      if(!p) return;
+      ctx.strokeStyle=c; ctx.lineWidth=1.6;
+      ctx.beginPath(); ctx.moveTo(p[0]-9,p[1]); ctx.lineTo(p[0]+9,p[1]);
+      ctx.moveTo(p[0],p[1]-9); ctx.lineTo(p[0],p[1]+9); ctx.stroke();
+      ctx.fillStyle=c; ctx.font="bold 11px monospace"; ctx.fillText(lbl,p[0]+11,p[1]-4);
+    };
+    cross(this.cal[0],"#1a73e8","X1"); cross(this.cal[1],"#1a73e8","X2");
+    cross(this.cal[2],"#d93025","Y1"); cross(this.cal[3],"#d93025","Y2");
+    if (this.pts.length){
+      ctx.strokeStyle="#f9ab00"; ctx.lineWidth=1.6; ctx.beginPath();
+      this.pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.stroke();
+      ctx.fillStyle="#f9ab00";
+      this.pts.forEach(p=>{ctx.beginPath();ctx.arc(p[0],p[1],3.5,0,7);ctx.fill();});
+    }
+  },
+  apply(){
+    const data=this.pts.map(p=>this.toData(p)).filter(Boolean).sort((a,b)=>a.x-b.x);
+    if (data.length<3){ alert("At least 3 points are required after full calibration."); return; }
+    const tgt=$("#digiTarget").value;
+    const rows=$$("#curveTbl tbody tr");
+    if (tgt==="h" || rows.length===0){
+      if (tgt!=="h"){ alert("Digitise the head (H) curve first so table rows are created."); return; }
+      $("#curveTbl tbody").innerHTML="";
+      data.forEach(d=>addCurveRow({q:+d.x.toFixed(2),h:+d.y.toFixed(2)}));
+    } else {
+      const interp=(x)=>{
+        if (x<=data[0].x) return data[0].y;
+        if (x>=data[data.length-1].x) return data[data.length-1].y;
+        for (let i=1;i<data.length;i++) if (x<=data[i].x){
+          const a=data[i-1],b=data[i];
+          return a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x);
+        }
+        return NaN;
+      };
+      rows.forEach(tr=>{
+        const q=parseFloat(tr.querySelector(".c-q").value);
+        if (!isFinite(q)) return;
+        const v=interp(q);
+        tr.querySelector(tgt==="e"?".c-e":".c-npsh").value=v.toFixed(2);
+      });
+    }
+    switchPane("Manual");
+    calculate();
+  }
+};
+
+/* ─── Digitising accuracy check ─── */
+let VERIFY=null;
+function interpAt(data,x){
+  if (x<=data[0].x) return data[0].y;
+  if (x>=data[data.length-1].x) return data[data.length-1].y;
+  for (let i=1;i<data.length;i++) if (x<=data[i].x){
+    const a=data[i-1],b=data[i];
+    return a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x);
+  }
+  return NaN;
+}
+function verifyCurve(){
+  const data=DG.pts.map(p=>DG.toData(p)).filter(Boolean).sort((a,b)=>a.x-b.x);
+  const Qr=val("vQ",NaN), Hr=val("vH",NaN), tol=val("vTol",1);
+  if (data.length<3 || !isFinite(Qr) || !isFinite(Hr)){
+    $("#vOut").textContent="Full calibration, at least 3 points, and a reference point are required."; return null;
+  }
+  if (Qr<data[0].x || Qr>data[data.length-1].x){
+    $("#vOut").textContent=`Reference Q=${fmt(Qr,1)} is outside the digitised range (${fmt(data[0].x,1)}–${fmt(data[data.length-1].x,1)}). Add points around that flow.`;
+    return null;
+  }
+  const Hread=interpAt(data,Qr);
+  const err=(Hread-Hr)/Hr*100;
+  // Calibration check: axis span in pixels — larger span reduces click error
+  const [x1,x2,y1,y2]=DG.cal;
+  const pxX=Math.abs(x2[0]-x1[0]), pxY=Math.abs(y2[1]-y1[1]);
+  const resX=Math.abs(val("calX2")-val("calX1"))/pxX;   // units per pixel
+  const resY=Math.abs(val("calY2")-val("calY1"))/pxY;
+  const clickErrH=resY/Math.max(Hr,1e-9)*100*2;          // ±2 pixel click uncertainty
+  const ok=Math.abs(err)<=tol;
+  VERIFY={ok,err,Qr,Hr,Hread,tol,resX,resY,clickErrH,n:data.length,when:new Date().toISOString().slice(0,10)};
+  $("#vOut").innerHTML=`<span style="color:${ok?"var(--ok)":"var(--bad)"};font-weight:600">`+
+    `${ok?"PASS":"FAIL"}</span>  |  H read = ${fmt(Hread,3)} m  vs  reference = ${fmt(Hr,3)} m  |  `+
+    `error = ${err>0?"+":""}${fmt(err,2)} %  (limit ${fmt(tol,1)} %)  |  `+
+    `axis resolution: ${fmt(resY,4)} m/px  →  ±2px = ±${fmt(clickErrH,2)} %`;
+  return VERIFY;
+}
+function saveVerifiedCurve(){
+  const data=DG.pts.map(p=>DG.toData(p)).filter(Boolean).sort((a,b)=>a.x-b.x);
+  if (data.length<3){ alert("Not enough digitised points."); return; }
+  const obj={format:"pump-curve/1",model:txt("pModel")||"unnamed",rpm:val("rpm"),
+    impeller:val("impD"),target:$("#digiTarget").value,
+    points:data.map(d=>({q:+d.x.toFixed(3),v:+d.y.toFixed(3)})),
+    verification:VERIFY||null};
+  const blob=new Blob([JSON.stringify(obj,null,2)],{type:"application/json"});
+  const a=el("a"); a.href=URL.createObjectURL(blob);
+  a.download=(obj.model+"-"+obj.target+"-curve").replace(/[\s\/]+/g,"-")+".json"; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+}
+function loadVerifiedCurve(f){
+  const rd=new FileReader();
+  rd.onload=()=>{
+    try{
+      const o=JSON.parse(rd.result);
+      if (o.format!=="pump-curve/1") throw new Error("Unknown format");
+      if (o.model) { $("#pModel").value=o.model; $("#wsModel").value=o.model; }
+      if (o.rpm) $("#rpm").value=o.rpm;
+      if (o.impeller) $("#impD").value=o.impeller;
+      VERIFY=o.verification||null;
+      if (o.target==="h"){
+        $("#curveTbl tbody").innerHTML="";
+        o.points.forEach(pt=>addCurveRow({q:pt.q,h:pt.v}));
+      } else {
+        $$("#curveTbl tbody tr").forEach(tr=>{
+          const q=parseFloat(tr.querySelector(".c-q").value);
+          if(!isFinite(q)) return;
+          const d=o.points.map(pt=>({x:pt.q,y:pt.v}));
+          tr.querySelector(o.target==="e"?".c-e":".c-npsh").value=interpAt(d,q).toFixed(2);
+        });
+      }
+      setMode("dyn"); switchPane("Manual"); calculate();
+    }catch(e){ alert("Cannot read file: "+e.message); }
+  };
+  rd.readAsText(f);
+}
+
+/* ─── PDF text extraction ─── */
+const PATTERNS=[
+  {k:"Speed",u:"rpm",f:"rpm",re:/(\d{3,4})\s*(?:rpm|r\/min|1\/min|min-?1)/gi},
+  {k:"Power",u:"kW",f:null,re:/(\d+(?:[.,]\d+)?)\s*kW/gi},
+  {k:"Impeller diameter",u:"mm",f:"impD",re:/(?:impeller|imp\.?\s*dia\.?|laufrad|ø|dia\.?)\D{0,12}(\d{2,4})\s*mm/gi},
+  {k:"Stages",u:"",f:"stages",re:/(\d{1,2})\s*(?:stages?|stufen)/gi},
+  {k:"NPSHr",u:"m",f:null,re:/npsh\s*[^0-9\n]{0,18}(\d+(?:[.,]\d+)?)\s*m?/gi},
+  {k:"Efficiency",u:"%",f:null,re:/(?:efficiency|eff\.?|η|eta|wirkungsgrad)\D{0,10}(\d{1,2}(?:[.,]\d+)?)\s*%/gi},
+  {k:"Flow",u:"m³/h",f:null,re:/(\d+(?:[.,]\d+)?)\s*m\s*(?:³|3)?\s*\/\s*h/gi},
+  {k:"Head",u:"m",f:null,re:/(?:head|förderhöhe|h\s*=)\D{0,8}(\d+(?:[.,]\d+)?)\s*m\b/gi},
+  {k:"Bearing",u:"",f:"pBearing",re:/(?:bearing|bearings|lager|roulement)[^.\n]{0,45}?\b(\d{4}\s?[A-Z0-9\-]{0,7})/gi}
+];
+async function extractText(){
+  if (!PDFV.doc){ alert("Text extraction works on PDF files only. For images, use curve digitising."); return; }
+  let txt="";
+  for (let i=1;i<=PDFV.doc.numPages;i++){
+    const p=await PDFV.doc.getPage(i);
+    const c=await p.getTextContent();
+    txt+=c.items.map(it=>it.str).join(" ")+"\n";
+  }
+  $("#rawText").value=txt;
+  $("#extractBox").classList.remove("hidden");
+
+  // Model: search known series names
+  const low=txt.toLowerCase(); let model="";
+  for (const x of LIBRARY){
+    const key=x.s.split("/")[0].trim().toLowerCase();
+    if (key.length>2 && low.includes(key)){ model=BRANDS[x.b].n.split(" ").pop()+" "+x.s; break; }
+  }
+  const rows=[];
+  if (model) rows.push({k:"Likely model",v:model,u:"",f:"pModel"});
+  for (const p of PATTERNS){
+    const seen=new Set(); p.re.lastIndex=0; let m;
+    while ((m=p.re.exec(txt))!==null && seen.size<3){
+      const v=(m[1]||"").replace(",",".");
+      if (!v || seen.has(v)) continue;
+      seen.add(v); rows.push({k:p.k,v,u:p.u,f:p.f});
+    }
+  }
+  $("#foundTbl").innerHTML = rows.length
+    ? `<thead><tr><th>Item</th><th>Value</th><th></th></tr></thead><tbody>`+
+      rows.map((r,i)=>`<tr><td>${r.k}</td><td class="val">${r.v} ${r.u}</td>
+        <td>${r.f?`<button class="btn light sm" data-apply="${i}">Apply</button>`:`<span class="hint">Info only</span>`}</td></tr>`).join("")+
+      `</tbody>`
+    : `<tbody><tr><td colspan="3" style="color:var(--muted)">No clear numbers in the PDF text — likely a scanned datasheet. Use curve digitising.</td></tr></tbody>`;
+  $$("#foundTbl [data-apply]").forEach(b=>b.onclick=()=>{
+    const r=rows[+b.dataset.apply];
+    const e=document.getElementById(r.f); if(!e) return;
+    e.value = r.f==="pBearing" ? (e.value?e.value+" / "+r.v:r.v) : r.v;
+    b.textContent="Done ✓"; b.disabled=true;
+  });
+}
+
+/* ─── Online search ─── */
+function openSearch(suffix){
+  const m=($("#wsModel").value||txt("pModel")).trim();
+  if (!m){ alert("Enter the pump model first."); return; }
+  window.open("https://www.google.com/search?q="+encodeURIComponent(m+" "+suffix),"_blank","noopener");
+}
+
+
+/* Schematic SVGs — isometric 3D-style with flow direction */
+const FIT_SVG = (()=>{
+  const C='#1a73e8', Cd='#0b57d0', Cl='#8ab4f8', G='#5f6368', Gm='#80868b';
+  const wrap=(inner)=>`<svg viewBox="0 0 200 130" width="100%" height="130" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <linearGradient id="pG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#8ab4f8"/><stop offset="45%" stop-color="#1a73e8"/><stop offset="100%" stop-color="#0b57d0"/></linearGradient>
+    <linearGradient id="pS" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#bdc1c6"/><stop offset="100%" stop-color="#80868b"/></linearGradient>
+    <marker id="fArr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#e37400"/></marker>
+  </defs>
+  ${inner}</svg>`;
+
+  /* isometric pipe segment: centerline from (x1,y1) to (x2,y2), visual thickness */
+  const isoPipe=(x1,y1,x2,y2,r=7)=>{
+    const dx=x2-x1, dy=y2-y1, L=Math.hypot(dx,dy)||1;
+    const nx=-dy/L*r, ny=dx/L*r;
+    const top=`${x1+nx},${y1+ny-2} ${x2+nx},${y2+ny-2} ${x2-nx},${y2-ny+2} ${x1-nx},${y1-ny+2}`;
+    const side=`${x1-nx},${y1-ny+2} ${x2-nx},${y2-ny+2} ${x2-nx},${y2-ny+r} ${x1-nx},${y1-ny+r}`;
+    return `<polygon points="${side}" fill="#0b57d0" opacity="0.85"/><polygon points="${top}" fill="url(#pG)" stroke="#0b57d0" stroke-width="0.6"/>`;
+  };
+  const flow=(x1,y1,x2,y2)=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#e37400" stroke-width="2.2" marker-end="url(#fArr)" stroke-linecap="round"/>`;
+  const flowLbl=(x,y)=>`<text x="${x}" y="${y}" font-size="10" font-weight="600" fill="#e37400" font-family="Roboto,sans-serif">FLOW</text>`;
+  const title=(t)=>`<text x="100" y="14" font-size="11" font-weight="500" fill="${G}" text-anchor="middle" font-family="Roboto,sans-serif">${t}</text>`;
+  const body=(x,y,w,h,rx=4)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="url(#pS)" stroke="#5f6368" stroke-width="1"/><rect x="${x}" y="${y}" width="${w}" height="${h*0.35}" rx="${rx}" fill="#e8eaed" opacity="0.7"/>`;
+
+  return {
+    /* 0 elbow 90 standard */
+    0: wrap(`${title("90° elbow")}${isoPipe(20,72,95,72,8)}${isoPipe(95,72,95,110,8)}
+      <ellipse cx="95" cy="72" rx="9" ry="6" fill="url(#pG)" stroke="#0b57d0"/>
+      ${flow(35,60,80,60)}${flowLbl(42,54)}`),
+    /* 1 long radius 90 */
+    1: wrap(`${title("Long-radius 90° elbow")}
+      <path d="M25,75 Q100,75 100,115" fill="none" stroke="#0b57d0" stroke-width="16" stroke-linecap="round" opacity="0.35"/>
+      <path d="M25,70 Q95,70 95,110" fill="none" stroke="url(#pG)" stroke-width="12" stroke-linecap="round"/>
+      ${flow(40,58,75,58)}${flowLbl(45,52)}`),
+    /* 2 elbow 45 */
+    2: wrap(`${title("45° elbow")}${isoPipe(18,85,85,85,7)}${isoPipe(85,85,145,50,7)}
+      <ellipse cx="85" cy="85" rx="8" ry="5" fill="url(#pG)"/>
+      ${flow(30,73,70,73)}${flow(100,68,125,55)}${flowLbl(35,67)}`),
+    /* 3 180 return */
+    3: wrap(`${title("180° return bend")}
+      <path d="M40,105 Q40,35 100,35 Q160,35 160,105" fill="none" stroke="#0b57d0" stroke-width="16" opacity="0.3" stroke-linecap="round"/>
+      <path d="M40,100 Q40,40 100,40 Q160,40 160,100" fill="none" stroke="url(#pG)" stroke-width="12" stroke-linecap="round"/>
+      ${flow(40,110,40,118)}${flow(160,110,160,118)}${flowLbl(85,28)}`),
+    /* 4 tee run */
+    4: wrap(`${title("Tee — straight run")}${isoPipe(15,70,185,70,7)}${isoPipe(100,70,100,110,6)}
+      <ellipse cx="100" cy="70" rx="9" ry="6" fill="url(#pG)"/>
+      ${flow(30,58,90,58)}${flowLbl(40,52)}`),
+    /* 5 tee branch */
+    5: wrap(`${title("Tee — branch path")}${isoPipe(15,70,100,70,7)}${isoPipe(100,70,100,115,7)}
+      <line x1="100" y1="70" x2="175" y2="70" stroke="#bdc1c6" stroke-width="8" stroke-dasharray="5 4"/>
+      <ellipse cx="100" cy="70" rx="9" ry="6" fill="url(#pG)"/>
+      ${flow(30,58,85,58)}${flow(100,85,100,105)}${flowLbl(35,52)}`),
+    /* 6 gate valve */
+    6: wrap(`${title("Gate valve (open)")}${isoPipe(15,72,60,72,7)}${isoPipe(140,72,185,72,7)}
+      ${body(60,48,80,48,6)}
+      <rect x="92" y="22" width="16" height="28" rx="2" fill="url(#pS)" stroke="#5f6368"/>
+      <rect x="88" y="14" width="24" height="10" rx="2" fill="#1a73e8"/>
+      <line x1="70" y1="72" x2="130" y2="72" stroke="#8ab4f8" stroke-width="5"/>
+      ${flow(25,60,55,60)}${flow(145,60,170,60)}${flowLbl(28,54)}`),
+    /* 7 globe */
+    7: wrap(`${title("Globe valve")}${isoPipe(15,75,55,75,7)}${isoPipe(145,75,185,75,7)}
+      ${body(55,40,90,55,8)}
+      <path d="M70,75 L90,50 L110,95 L130,75" fill="none" stroke="#1a73e8" stroke-width="5" stroke-linejoin="round"/>
+      <rect x="92" y="18" width="16" height="24" fill="url(#pS)" stroke="#5f6368"/>
+      ${flow(25,63,50,63)}${flowLbl(28,57)}`),
+    /* 8 angle valve */
+    8: wrap(`${title("Angle valve")}${isoPipe(15,95,70,95,7)}${isoPipe(70,95,70,55,7)}${isoPipe(70,55,155,55,7)}
+      ${body(55,70,40,40,6)}
+      ${flow(25,83,55,83)}${flow(85,55,130,55)}${flowLbl(28,77)}`),
+    /* 9 ball */
+    9: wrap(`${title("Ball valve (open)")}${isoPipe(15,72,58,72,7)}${isoPipe(142,72,185,72,7)}
+      <ellipse cx="100" cy="72" rx="38" ry="30" fill="url(#pS)" stroke="#5f6368" stroke-width="1.5"/>
+      <ellipse cx="100" cy="62" rx="38" ry="12" fill="#e8eaed" opacity="0.5"/>
+      <ellipse cx="100" cy="72" rx="16" ry="12" fill="url(#pG)" stroke="#0b57d0"/>
+      <line x1="84" y1="72" x2="116" y2="72" stroke="#8ab4f8" stroke-width="6"/>
+      ${flow(25,60,52,60)}${flowLbl(28,54)}`),
+    /* 10 butterfly */
+    10: wrap(`${title("Butterfly valve")}${isoPipe(15,72,55,72,7)}${isoPipe(145,72,185,72,7)}
+      <ellipse cx="100" cy="72" rx="40" ry="28" fill="url(#pS)" stroke="#5f6368"/>
+      <ellipse cx="100" cy="62" rx="40" ry="10" fill="#e8eaed" opacity="0.45"/>
+      <ellipse cx="100" cy="72" rx="4" ry="22" fill="#1a73e8" transform="rotate(-25 100 72)"/>
+      ${flow(25,60,50,60)}${flowLbl(28,54)}`),
+    /* 11 swing check */
+    11: wrap(`${title("Swing check")}${isoPipe(15,72,70,72,7)}${isoPipe(130,72,185,72,7)}
+      ${body(70,45,60,50,6)}
+      <path d="M78,55 L125,72 L78,88 Z" fill="#1a73e8" opacity="0.45" stroke="#0b57d0"/>
+      ${flow(25,60,60,60)}${flowLbl(28,54)}`),
+    /* 12 lift check */
+    12: wrap(`${title("Lift check")}${isoPipe(15,72,60,72,7)}${isoPipe(140,72,185,72,7)}
+      ${body(60,42,80,55,6)}
+      <ellipse cx="100" cy="72" rx="14" ry="10" fill="url(#pG)" stroke="#0b57d0"/>
+      <line x1="100" y1="42" x2="100" y2="30" stroke="#5f6368" stroke-width="2"/>
+      ${flow(25,60,55,60)}${flowLbl(28,54)}`),
+    /* 13 foot valve */
+    13: wrap(`${title("Foot valve + strainer")}
+      <rect x="55" y="12" width="90" height="28" rx="3" fill="#e8eaed" stroke="#5f6368"/>
+      <text x="100" y="30" font-size="9" fill="${G}" text-anchor="middle">tank</text>
+      ${isoPipe(100,40,100,58,6)}
+      ${body(78,58,44,28,4)}
+      <path d="M82,86 L118,86 L112,105 L88,105 Z" fill="url(#pS)" stroke="#5f6368"/>
+      <line x1="88" y1="105" x2="88" y2="118" stroke="#1a73e8" stroke-width="3"/>
+      <line x1="112" y1="105" x2="112" y2="118" stroke="#1a73e8" stroke-width="3"/>
+      ${flow(100,50,100,56)}${flowLbl(108,52)}`),
+    /* 14 Y strainer */
+    14: wrap(`${title("Y-strainer")}${isoPipe(15,60,55,60,7)}${isoPipe(145,60,185,60,7)}
+      <path d="M55,50 L85,35 L145,35 L155,60 L145,85 L85,85 Z" fill="url(#pS)" stroke="#5f6368"/>
+      <path d="M100,85 L100,115 L115,115" fill="none" stroke="#5f6368" stroke-width="3"/>
+      <line x1="70" y1="45" x2="130" y2="75" stroke="#1a73e8" stroke-width="1.5" stroke-dasharray="3 2"/>
+      ${flow(25,48,50,48)}${flowLbl(28,42)}`),
+    /* 15 sharp inlet */
+    15: wrap(`${title("Sharp-edged inlet")}
+      <rect x="10" y="30" width="55" height="70" rx="2" fill="#e8eaed" stroke="#5f6368"/>
+      <text x="37" y="70" font-size="9" fill="${G}" text-anchor="middle">tank</text>
+      ${isoPipe(65,65,185,65,7)}
+      <rect x="65" y="58" width="5" height="14" fill="#0b57d0"/>
+      ${flow(85,53,140,53)}${flowLbl(95,47)}`),
+    /* 16 bellmouth */
+    16: wrap(`${title("Rounded / bellmouth inlet")}
+      <rect x="10" y="30" width="48" height="70" rx="2" fill="#e8eaed" stroke="#5f6368"/>
+      <path d="M58,48 Q85,65 58,82" fill="url(#pG)" stroke="#0b57d0" stroke-width="1"/>
+      ${isoPipe(78,65,185,65,7)}
+      ${flow(100,53,150,53)}${flowLbl(110,47)}`),
+    /* 17 exit */
+    17: wrap(`${title("Exit to tank")}${isoPipe(15,65,120,65,7)}
+      <rect x="120" y="30" width="55" height="70" rx="2" fill="#e8eaed" stroke="#5f6368"/>
+      <text x="147" y="70" font-size="9" fill="${G}" text-anchor="middle">tank</text>
+      ${flow(30,53,100,53)}${flowLbl(40,47)}`),
+    /* 18 reducer */
+    18: wrap(`${title("Gradual reducer")}${isoPipe(15,70,70,70,10)}${isoPipe(130,70,185,70,5)}
+      <path d="M70,58 L130,64 L130,76 L70,82 Z" fill="url(#pG)" stroke="#0b57d0"/>
+      ${flow(25,56,60,56)}${flow(145,58,170,58)}${flowLbl(28,50)}`),
+    /* 19 expander */
+    19: wrap(`${title("Gradual expander")}${isoPipe(15,70,70,70,5)}${isoPipe(130,70,185,70,10)}
+      <path d="M70,64 L130,58 L130,82 L70,76 Z" fill="url(#pG)" stroke="#0b57d0"/>
+      ${flow(25,58,60,58)}${flow(145,56,170,56)}${flowLbl(28,52)}`),
+    /* 20 orifice */
+    20: wrap(`${title("Orifice flow meter")}${isoPipe(15,70,75,70,7)}${isoPipe(125,70,185,70,7)}
+      <rect x="88" y="40" width="24" height="60" rx="2" fill="url(#pS)" stroke="#5f6368"/>
+      <ellipse cx="100" cy="70" rx="8" ry="6" fill="#f8f9fa" stroke="#1a73e8" stroke-width="2"/>
+      ${flow(25,58,65,58)}${flowLbl(30,52)}`),
+    /* 21 flexible */
+    21: wrap(`${title("Flexible connector")}${isoPipe(15,70,50,70,7)}${isoPipe(150,70,185,70,7)}
+      <path d="M50,70 Q70,45 100,70 Q130,95 150,70" fill="none" stroke="#0b57d0" stroke-width="14" opacity="0.35"/>
+      <path d="M50,70 Q70,48 100,70 Q130,92 150,70" fill="none" stroke="url(#pG)" stroke-width="10" stroke-linecap="round"/>
+      ${flow(25,58,45,58)}${flowLbl(28,52)}`),
+    /* 22 other */
+    22: wrap(`${title("Other — enter K")}
+      <rect x="50" y="40" width="100" height="55" rx="8" fill="#f1f3f4" stroke="#80868b" stroke-width="2" stroke-dasharray="8 5"/>
+      <text x="100" y="72" font-size="13" fill="${G}" text-anchor="middle" font-family="Roboto,sans-serif">Custom K</text>
+      ${flow(20,68,45,68)}${flow(155,68,180,68)}`)
+  };
+})();
+
+function renderGuides(){
+  const fs = $("#fitGuideSel");
+  if (fs){
+    fs.innerHTML = FITTINGS.map((f,i)=>`<option value="${i}">${f.n}</option>`).join("");
+    const showFit = ()=>{
+      const i = +fs.value;
+      const f = FITTINGS[i];
+      if (!f) return;
+      $("#fitGuideK").textContent = f.k.toFixed(2);
+      const svg = (typeof FIT_SVG!=="undefined" && FIT_SVG[i]) ? FIT_SVG[i] : "";
+      const host = $("#fitGuideSvg");
+      if (host) host.innerHTML = svg;
+      $("#fitGuideBox").innerHTML = `<b style="color:var(--ink)">${f.n}</b> · K = <span class="mono" style="color:var(--brand)">${f.k.toFixed(2)}</span><br>${f.d||""}`;
+    };
+    fs.onchange = showFit;
+    showFit();
+  }
+  const ms = $("#matGuideSel");
+  if (ms){
+    ms.innerHTML = MATERIALS.map((m,i)=>`<option value="${i}">${m.n}</option>`).join("");
+    const showMat = ()=>{
+      const m = MATERIALS[+ms.value];
+      if (!m) return;
+      $("#matGuideEps").textContent = m.e;
+      const gcls = m.g==="Plastic"?"p-ok":(m.g==="Metal"?"p-warn":"");
+      $("#matGuideGrp").innerHTML = `<span class="pill ${gcls}">${m.g||"—"}</span>`;
+      $("#matGuideBox").innerHTML = `<b style="color:var(--ink)">${m.n}</b> · ε = <span class="mono">${m.e} mm</span><br>${m.note||""}`;
+    };
+    ms.onchange = showMat;
+    showMat();
+  }
+}
+
+function initExtras(){
+  renderBrandLinks();
+  buildCatalog();
+  $("#libBrand").innerHTML=Object.entries(BRANDS).map(([k,b])=>{
+    const n=CATALOG.filter(m=>m.b===k).length;
+    return `<option value="${k}">${b.n} — ${n} model</option>`;
+  }).join("");
+  fillSeries(); renderLib();
+  $("#libBrand").onchange=()=>{ LIB_SEL=null; $("#libDetail").innerHTML=""; fillSeries(); renderLib(); };
+  $("#libSeries").onchange=renderLib;
+  $("#libSearch").oninput=renderLib;
+  $("#libDuty").onchange=renderLib;
+  $("#btnSuggest").onclick=suggestModels;
+  $$("#srcTabs button").forEach(b=>b.onclick=()=>switchPane(b.dataset.pane));
+
+  const drop=$("#pdfDrop");
+  drop.onclick=()=>$("#pdfFile").click();
+  drop.ondragover=e=>{e.preventDefault();drop.classList.add("hot");};
+  drop.ondragleave=()=>drop.classList.remove("hot");
+  drop.ondrop=e=>{e.preventDefault();drop.classList.remove("hot");
+    if (e.dataTransfer.files[0]) loadDatasheet(e.dataTransfer.files[0]);};
+  $("#pdfFile").onchange=e=>{ if(e.target.files[0]) loadDatasheet(e.target.files[0]); e.target.value=""; };
+
+  $("#pgPrev").onclick=()=>{ if(PDFV.doc&&PDFV.page>1){PDFV.page--;DG.reset();renderPage();} };
+  $("#pgNext").onclick=()=>{ if(PDFV.doc&&PDFV.page<PDFV.doc.numPages){PDFV.page++;DG.reset();renderPage();} };
+  $("#zIn").onclick=()=>{ PDFV.scale=Math.min(4,PDFV.scale*1.25); DG.reset(); renderPage(); };
+  $("#zOut").onclick=()=>{ PDFV.scale=Math.max(0.4,PDFV.scale/1.25); DG.reset(); renderPage(); };
+  $("#btnExtract").onclick=extractText;
+  $("#copyRaw").onclick=()=>{ $("#rawText").select(); document.execCommand("copy"); };
+
+  $("#digiStart").onclick=()=>{ DG.reset(); DG.step=0; DG.sync(); DG.draw(); };
+  $("#digiUndo").onclick=()=>{
+    if (DG.step>4||DG.pts.length){ DG.pts.pop(); }
+    else if (DG.step>0){ DG.step--; DG.cal[DG.step]=null; }
+    DG.sync(); DG.draw();
+  };
+  $("#digiClear").onclick=()=>{ DG.reset(); DG.draw(); };
+  $("#digiApply").onclick=()=>DG.apply();
+  $("#btnVerify").onclick=verifyCurve;
+  $("#btnSaveCurve").onclick=saveVerifiedCurve;
+  $("#btnLoadCurve").onclick=()=>$("#curveFile").click();
+  $("#curveFile").onchange=e=>{ if(e.target.files[0]) loadVerifiedCurve(e.target.files[0]); e.target.value=""; };
+  $("#digiCanvas").onclick=e=>{
+    const r=e.target.getBoundingClientRect();
+    DG.click((e.clientX-r.left)*(e.target.width/r.width),(e.clientY-r.top)*(e.target.height/r.height));
+  };
+
+  $("#wsDatasheet").onclick=()=>openSearch("pump datasheet pdf");
+  $("#wsCurve").onclick=()=>openSearch("pump performance curve NPSH efficiency");
+  $("#wsGeneral").onclick=()=>openSearch("centrifugal pump");
+  $("#pModel").oninput=()=>{ $("#wsModel").value=$("#pModel").value; };
+  $("#wsModel").oninput=()=>{ $("#pModel").value=$("#wsModel").value; };
+}
+
+/* ─────────── Initialisation ─────────── */
+function init(){
+  $("#fluidPreset").innerHTML=FLUIDS.map((f,i)=>`<option value="${i}">${f.n}</option>`).join("");
+  $("#fluidPreset").onchange=e=>{
+    const f=FLUIDS[+e.target.value];
+    if (f.n==="Custom") return;
+    $("#rho").value=f.rho; $("#nu").value=f.nu; $("#pv").value=f.pv; $("#temp").value=f.t;
+  };
+  $("#npshMode").onchange=e=>{ $("#npshaManual").disabled = e.target.value!=="manual"; };
+  $("#addPipe").onclick=()=>addPipeRow({side:"d",L:10,D:100});
+  $("#addFit").onclick=()=>addFitRow();
+  $("#addCurve").onclick=()=>addCurveRow();
+  $$("#pumpMode button").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+  $("#btnCalc").onclick=calculate;
+  $("#btnDemo").onclick=()=>{ restore(JSON.parse(JSON.stringify(DEMO))); calculate(); };
+  $("#btnPrint").onclick=()=>window.print();
+  $("#btnReset").onclick=()=>{
+    if (!confirm("Reset all data to defaults and clear any uploaded datasheet?")) return;
+    restore(JSON.parse(JSON.stringify(DEMO)));
+    LIB_SEL=null; $("#libDetail").innerHTML=""; $("#libSearch").value="";
+    $("#libDuty").checked=false; $("#libBrand").selectedIndex=0; fillSeries(); renderLib();
+    PDFV.doc=null; PDFV.img=null; PDFV.bmp=null; PDFV.page=1; PDFV.scale=1.4; PDFV.isImg=false;
+    $("#pdfLoaded").classList.add("hidden"); $("#extractBox").classList.add("hidden");
+    $("#rawText").value=""; $("#foundTbl").innerHTML=""; DG.reset();
+    VERIFY=null; $("#vOut").textContent="No verification yet."; $("#vQ").value=""; $("#vH").value="";
+    $("#wsModel").value=""; switchPane("Manual");
+    $("#readout").textContent="Hover the chart to read values at any flow";
+    calculate();
+  };
+  $("#btnExport").onclick=()=>{
+    const blob=new Blob([JSON.stringify(snapshot(),null,2)],{type:"application/json"});
+    const a=el("a"); a.href=URL.createObjectURL(blob);
+    a.download=(txt("pModel")||"pump-case").replace(/\s+/g,"-")+".json"; a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+  };
+  $("#btnImportTrigger").onclick=()=>$("#fileIn").click();
+  $("#fileIn").onchange=e=>{
+    const f=e.target.files[0]; if(!f) return;
+    const rd=new FileReader();
+    rd.onload=()=>{ try{ restore(JSON.parse(rd.result)); calculate(); }catch(err){ alert("Cannot read file: "+err.message); } };
+    rd.readAsText(f); e.target.value="";
+  };
+  window.addEventListener("resize",()=>{ if(CTX) drawCharts(CTX); });
+  initExtras();
+  renderGuides();
+  restore(JSON.parse(JSON.stringify(DEMO)));
+  calculate();
+}
+init();
+
+/* ═══════════ Motion and micro-interactions ═══════════ */
+(function motion(){
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* Action bar: border and shadow when stuck */
+  const bar = document.getElementById("actionbar");
+  if (bar){
+    const sentinel = document.createElement("div");
+    sentinel.style.cssText = "position:absolute;height:1px;width:1px;pointer-events:none";
+    bar.parentNode.insertBefore(sentinel, bar);
+    if ("IntersectionObserver" in window){
+      new IntersectionObserver(([e])=>bar.classList.toggle("stuck", !e.isIntersecting),
+        {threshold:[1]}).observe(sentinel);
+    }
+  }
+
+  /* Scroll reveal for sections */
+  const cards = Array.from(document.querySelectorAll("section.card"));
+  if (reduce || !("IntersectionObserver" in window)){
+    cards.forEach(c=>c.classList.add("in"));
+    return;
+  }
+  cards.forEach((c,i)=>{
+    c.setAttribute("data-rv","");
+    c.style.transitionDelay = (Math.min(i,6)*45) + "ms";
+  });
+  const io = new IntersectionObserver((entries)=>{
+    entries.forEach(en=>{
+      if (en.isIntersecting){ en.target.classList.add("in"); io.unobserve(en.target); }
+    });
+  },{rootMargin:"0px 0px -8% 0px",threshold:.06});
+  cards.forEach(c=>io.observe(c));
+
+  /* Force visible before print */
+  window.addEventListener("beforeprint",()=>cards.forEach(c=>c.classList.add("in")));
+})();
+</script>
+</body>
+</html>

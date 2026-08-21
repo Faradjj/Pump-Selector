@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Simple pump/wave mark -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,54c0,-13.2 10.8,-24 24,-24s24,10.8 24,24c0,8,-4,15,-10,19.5V80h-28V73.5C34,69 30,62 30,54z"/>
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M44,80h20v6c0,2.2 -1.8,4 -4,4h-12c-2.2,0 -4,-1.8 -4,-4v-6z"/>
+    <path
+        android:fillColor="#8AB4F8"
+        android:pathData="M40,54c2,-6 8,-10 14,-10s12,4 14,10"/>
+</vector>

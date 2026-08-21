@@ -1,0 +1,9 @@
+{
+  "name": "Pump Selector",
+  "short_name": "Pump Selector",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#f8f9fa",
+  "theme_color": "#1a73e8",
+  "lang": "en"
+}
